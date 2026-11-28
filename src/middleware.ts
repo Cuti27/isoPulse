@@ -1,0 +1,197 @@
+import { defineMiddleware } from 'astro:middleware';
+import {
+  canEditRole,
+  ensureBootstrapAdmin,
+  isAuthEnabled,
+  isPublicReadEnabled,
+  isSameOriginRequest,
+  resolveSessionFromRequest,
+} from './core/auth';
+import { detectLocaleFromRequest, extractLocaleFromPath, localizePath } from './core/i18n';
+
+const JSON_HEADERS = {
+  'Content-Type': 'application/json',
+  'Cache-Control': 'no-store',
+};
+
+// Static assets and public SEO/GEO files must never be redirected or rewritten.
+const STATIC_ASSET_PATHS = new Set([
+  '/favicon.svg',
+  '/logo.svg',
+  '/og-image.svg',
+  '/og-image.png',
+  '/hero-topology.mp4',
+  '/hero-poster.png',
+  '/hero-topology-light.mp4',
+  '/hero-poster-light.png',
+  '/robots.txt',
+  '/llms.txt',
+  '/sitemap.xml',
+]);
+
+export const onRequest = defineMiddleware(async (context, next) => {
+  const { pathname, search } = context.url;
+  const method = context.request.method.toUpperCase();
+
+  // Static assets and public SEO/GEO files pass through immediately.
+  if (pathname.startsWith('/_astro/') || STATIC_ASSET_PATHS.has(pathname)) {
+    context.locals.user = null;
+    return next();
+  }
+
+  // Astro re-runs middleware for internal rewrites. Once the locale-prefixed
+  // request has been rewritten to its real route, let the page render instead
+  // of redirecting/rewriting again (which would loop forever).
+  if (context.locals.i18nRewritten) {
+    return next();
+  }
+
+  const isApiRoute = pathname === '/api' || pathname.startsWith('/api/');
+  const { locale, strippedPath } = extractLocaleFromPath(pathname);
+
+  // Every unprefixed page path redirects to its locale-prefixed equivalent.
+  if (!isApiRoute && locale === null) {
+    const detected = detectLocaleFromRequest(context.request);
+    return context.redirect(`${localizePath(pathname, detected)}${search}`, 302);
+  }
+
+  if (locale) {
+    context.locals.locale = locale;
+  }
+
+  const routePath = isApiRoute ? pathname : strippedPath;
+  const loginPath = localizePath('/login', locale ?? 'en');
+
+  // API routes render directly; page routes are internally rewritten to the
+  // existing unprefixed Astro route so no .astro file is duplicated.
+  const render = async (): Promise<Response> => {
+    if (isApiRoute) return next();
+    context.locals.i18nRewritten = true;
+    return context.rewrite(`${routePath}${search}`);
+  };
+
+  const authEnabled = isAuthEnabled();
+  const publicRead = isPublicReadEnabled();
+  context.locals.authEnabled = authEnabled;
+  context.locals.publicRead = publicRead;
+
+  // Always resolve session if cookie is present (even when auth is disabled, useful for dev)
+  if (authEnabled) {
+    await ensureBootstrapAdmin();
+  }
+  const user = await resolveSessionFromRequest(context.request);
+  context.locals.user = user;
+
+  if (!authEnabled) {
+    return render();
+  }
+
+  // Auth endpoints, login page, and Docker HEALTHCHECK /api/metrics are always reachable
+  // (GET /api/metrics strictly returns synthetic demo data when unauthenticated in private mode)
+  if (
+    routePath === '/login' ||
+    pathname.startsWith('/api/auth/') ||
+    (pathname === '/api/metrics' && method === 'GET')
+  ) {
+    return render();
+  }
+
+  // CSRF check on mutating API calls
+  if (
+    pathname.startsWith('/api/') &&
+    (method === 'POST' || method === 'PUT' || method === 'PATCH' || method === 'DELETE') &&
+    !isSameOriginRequest(context.request)
+  ) {
+    return new Response(JSON.stringify({ error: 'Cross-origin mutation rejected' }), {
+      status: 403,
+      headers: JSON_HEADERS,
+    });
+  }
+
+  // Admin-only endpoints: user management, audit logs, and telemetry source mutations
+  if (
+    pathname.startsWith('/api/users') ||
+    pathname === '/api/audit' ||
+    (pathname.startsWith('/api/sources') && method !== 'GET')
+  ) {
+    if (!user) {
+      return new Response(JSON.stringify({ error: 'Authentication required' }), {
+        status: 401,
+        headers: JSON_HEADERS,
+      });
+    }
+    if (user.role !== 'admin') {
+      return new Response(JSON.stringify({ error: 'Admin role required' }), {
+        status: 403,
+        headers: JSON_HEADERS,
+      });
+    }
+    return render();
+  }
+
+  // Telemetry sources list requires at least editor/admin
+  if (pathname.startsWith('/api/sources') && method === 'GET') {
+    if (!user) {
+      return new Response(JSON.stringify({ error: 'Authentication required' }), {
+        status: 401,
+        headers: JSON_HEADERS,
+      });
+    }
+    if (!canEditRole(user.role)) {
+      return new Response(JSON.stringify({ error: 'Editor or Admin role required' }), {
+        status: 403,
+        headers: JSON_HEADERS,
+      });
+    }
+    return render();
+  }
+
+  // CMS write endpoints require admin or editor
+  if (
+    (pathname === '/api/cms' && method === 'PUT') ||
+    (pathname === '/api/cms/positions' && method === 'PATCH')
+  ) {
+    if (!user) {
+      return new Response(JSON.stringify({ error: 'Authentication required' }), {
+        status: 401,
+        headers: JSON_HEADERS,
+      });
+    }
+    if (!canEditRole(user.role)) {
+      return new Response(JSON.stringify({ error: 'Editor or Admin role required' }), {
+        status: 403,
+        headers: JSON_HEADERS,
+      });
+    }
+    return render();
+  }
+
+  // CMS UI route requires admin or editor
+  if (routePath === '/cms' || routePath.startsWith('/cms/')) {
+    if (!user || !canEditRole(user.role)) {
+      const nextParam = encodeURIComponent(`${pathname}${search}`);
+      return context.redirect(`${loginPath}?next=${nextParam}`);
+    }
+    return render();
+  }
+
+  // Public marketing landing page remains reachable even when ISOPULSE_PUBLIC_READ=false
+  const publicLanding = process.env.ISOPULSE_PUBLIC_LANDING === 'true';
+  if (publicLanding && (routePath === '/' || routePath === '/landing' || routePath === '/guide')) {
+    return render();
+  }
+
+  // Private-read mode: protect viewer, docs, workspace, and read APIs when ISOPULSE_PUBLIC_READ=false
+  if (!publicRead && !user) {
+    if (isApiRoute) {
+      return new Response(JSON.stringify({ error: 'Authentication required' }), {
+        status: 401,
+        headers: JSON_HEADERS,
+      });
+    }
+    const nextParam = encodeURIComponent(`${pathname}${search}`);
+    return context.redirect(`${loginPath}?next=${nextParam}`);
+  }
+
+  return render();
+});
