@@ -10,6 +10,12 @@ import {
   switchLocaleInPath,
 } from '../../src/core/i18n';
 import { renderMarkdown } from '../../src/core/cms/markdown';
+import {
+  buildPublicMarkdownResponse,
+  renderGuideMarkdown,
+  renderLandingMarkdown,
+  wantsMarkdown,
+} from '../../src/core/i18n/markdown-for-agents';
 
 describe('extractLocaleFromPath', () => {
   it('strips the locale prefix and keeps the remaining path', () => {
@@ -194,5 +200,44 @@ describe('renderMarkdown', () => {
     const html = renderMarkdown(['```html', '<img src=x onerror=alert(1)>', '```'].join('\n'));
     expect(html).not.toContain('<img');
     expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;');
+  });
+});
+
+describe('Markdown for Agents content negotiation', () => {
+  it('negotiates Accept: text/markdown accurately without hijacking browser HTML requests', () => {
+    expect(wantsMarkdown('text/markdown')).toBe(true);
+    expect(wantsMarkdown('text/markdown, text/html;q=0.8, */*;q=0.5')).toBe(true);
+    expect(wantsMarkdown('text/html;q=0.5, text/markdown;q=0.9')).toBe(true);
+    expect(wantsMarkdown('text/html, application/xhtml+xml, */*;q=0.8')).toBe(false);
+    expect(wantsMarkdown('text/html;q=1.0, text/markdown;q=0.5')).toBe(false);
+    expect(wantsMarkdown('text/markdown;q=0')).toBe(false);
+    expect(wantsMarkdown(null)).toBe(false);
+  });
+
+  it('renders clean bilingual landing and guide markdown with Cloudflare agent headers', async () => {
+    const enLanding = renderLandingMarkdown('en');
+    const esGuide = renderGuideMarkdown('es');
+
+    expect(enLanding).toContain('# ');
+    expect(enLanding).toContain('Cuti27');
+    expect(enLanding).not.toContain('<html');
+    expect(enLanding).not.toContain('<strong>');
+
+    expect(esGuide).toContain('# Documentación y Guía de Despliegue');
+    expect(esGuide).toContain('Active Probe');
+    expect(esGuide).toContain('Glances');
+    expect(esGuide).toContain('Portainer');
+
+    const res = buildPublicMarkdownResponse('/guide', 'en', 'GET');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('text/markdown; charset=utf-8');
+    expect(res.headers.get('vary')).toContain('Accept');
+    expect(Number(res.headers.get('x-markdown-tokens'))).toBeGreaterThan(50);
+    expect(res.headers.get('link')).toContain('rel="canonical"');
+    expect(await res.text()).toContain('# Documentation & Self-Hosting Guide');
+
+    const headRes = buildPublicMarkdownResponse('/', 'es', 'HEAD');
+    expect(headRes.status).toBe(200);
+    expect(await headRes.text()).toBe('');
   });
 });

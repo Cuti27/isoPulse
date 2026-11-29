@@ -209,4 +209,40 @@ test.describe('GDPR and internationalisation', () => {
       page.getByRole('heading', { name: 'Documentation & Self-Hosting Guide' }),
     ).toBeVisible();
   });
+
+  test('Markdown for Agents: Accept: text/markdown returns clean markdown with Vary: Accept', async ({
+    request,
+  }) => {
+    const mdRoot = await request.get('/', {
+      maxRedirects: 0,
+      headers: { Accept: 'text/markdown', 'Accept-Language': 'en-US,en;q=0.9' },
+    });
+    expect(mdRoot.status()).toBe(200);
+    expect(mdRoot.headers()['content-type']).toContain('text/markdown');
+    expect(mdRoot.headers()['vary']?.toLowerCase()).toContain('accept');
+    expect(Number(mdRoot.headers()['x-markdown-tokens'])).toBeGreaterThan(50);
+    const mdRootBody = await mdRoot.text();
+    expect(mdRootBody).toContain('# ');
+    expect(mdRootBody).toContain('Cuti27');
+    expect(mdRootBody).not.toContain('<html');
+
+    const mdGuideEs = await request.get('/es/guide', {
+      headers: { Accept: 'text/markdown, text/html;q=0.8' },
+    });
+    expect(mdGuideEs.status()).toBe(200);
+    expect(mdGuideEs.headers()['content-type']).toContain('text/markdown');
+    const mdGuideBody = await mdGuideEs.text();
+    expect(mdGuideBody).toContain('# Documentación y Guía de Despliegue');
+    expect(mdGuideBody).toContain('Active Probe');
+
+    const htmlLanding = await request.get('/en/', {
+      headers: { Accept: 'text/html,application/xhtml+xml,*/*;q=0.8' },
+    });
+    expect(htmlLanding.status()).toBe(200);
+    expect(htmlLanding.headers()['content-type']).toContain('text/html');
+    expect(htmlLanding.headers()['vary']?.toLowerCase()).toContain('accept');
+    expect(htmlLanding.headers()['link']).toContain('rel="service-doc"');
+    expect(htmlLanding.headers()['link']).toContain('rel="describedby"');
+    expect(htmlLanding.headers()['link']).toContain('</llms.txt>');
+  });
 });

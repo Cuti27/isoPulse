@@ -8,6 +8,12 @@ import {
   resolveSessionFromRequest,
 } from './core/auth';
 import { detectLocaleFromRequest, extractLocaleFromPath, localizePath } from './core/i18n';
+import {
+  buildPublicMarkdownResponse,
+  isPublicMarkdownRoute,
+  wantsMarkdown,
+  withPublicAgentHeaders,
+} from './core/i18n/markdown-for-agents';
 
 const JSON_HEADERS = {
   'Content-Type': 'application/json',
@@ -48,11 +54,32 @@ export const onRequest = defineMiddleware(async (context, next) => {
 
   const isApiRoute = pathname === '/api' || pathname.startsWith('/api/');
   const { locale, strippedPath } = extractLocaleFromPath(pathname);
+  const publicLanding = process.env.ISOPULSE_PUBLIC_LANDING === 'true';
+
+  // Cloudflare "Markdown for Agents": serve clean Markdown directly when the
+  // client negotiates `Accept: text/markdown` on public pages (/, /landing, /guide),
+  // avoiding a 302 redirect on unprefixed URLs for automated agent crawlers.
+  if (!isApiRoute && (method === 'GET' || method === 'HEAD')) {
+    const candidateRoute = locale === null ? pathname : strippedPath;
+    const isPubliclyNegotiable =
+      candidateRoute === '/guide' || publicLanding || !isAuthEnabled() || isPublicReadEnabled();
+    if (
+      isPublicMarkdownRoute(candidateRoute) &&
+      isPubliclyNegotiable &&
+      wantsMarkdown(context.request.headers.get('accept'))
+    ) {
+      const effectiveLocale = locale ?? detectLocaleFromRequest(context.request);
+      return buildPublicMarkdownResponse(candidateRoute, effectiveLocale, method);
+    }
+  }
 
   // Every unprefixed page path redirects to its locale-prefixed equivalent.
   if (!isApiRoute && locale === null) {
     const detected = detectLocaleFromRequest(context.request);
-    return context.redirect(`${localizePath(pathname, detected)}${search}`, 302);
+    const redirectRes = context.redirect(`${localizePath(pathname, detected)}${search}`, 302);
+    return isPublicMarkdownRoute(pathname)
+      ? withPublicAgentHeaders(redirectRes, detected)
+      : redirectRes;
   }
 
   if (locale) {
@@ -67,7 +94,10 @@ export const onRequest = defineMiddleware(async (context, next) => {
   const render = async (): Promise<Response> => {
     if (isApiRoute) return next();
     context.locals.i18nRewritten = true;
-    return context.rewrite(`${routePath}${search}`);
+    const response = await context.rewrite(`${routePath}${search}`);
+    return isPublicMarkdownRoute(routePath)
+      ? withPublicAgentHeaders(response, locale ?? 'en')
+      : response;
   };
 
   const authEnabled = isAuthEnabled();
@@ -176,7 +206,6 @@ export const onRequest = defineMiddleware(async (context, next) => {
   }
 
   // Public marketing landing page remains reachable even when ISOPULSE_PUBLIC_READ=false
-  const publicLanding = process.env.ISOPULSE_PUBLIC_LANDING === 'true';
   if (publicLanding && (routePath === '/' || routePath === '/landing' || routePath === '/guide')) {
     return render();
   }
