@@ -1,0 +1,12 @@
+{
+  "$schema": "https://schemas.agentskills.io/discovery/0.2.0/schema.json",
+  "skills": [
+    {
+      "name": "self-host-isopulse",
+      "type": "skill-md",
+      "description": "Deploy and configure isoPulse (self-hosted 3D isometric network topology viewer, live telemetry aggregator, 2D CAD editor, and Markdown runbooks) with Docker, Docker Swarm / Portainer, RBAC, and real telemetry providers (Active Probe, Glances, Portainer).",
+      "url": "/.well-known/agent-skills/self-host-isopulse/SKILL.md",
+      "digest": "sha256:0e036fc5578140ddba1b6e3edb6958ac1c4545d39138a83c94fac6a75fe638f1"
+    }
+  ]
+}

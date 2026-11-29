@@ -39,8 +39,12 @@ export const onRequest = defineMiddleware(async (context, next) => {
   const { pathname, search } = context.url;
   const method = context.request.method.toUpperCase();
 
-  // Static assets and public SEO/GEO files pass through immediately.
-  if (pathname.startsWith('/_astro/') || STATIC_ASSET_PATHS.has(pathname)) {
+  // Static assets, .well-known discovery files, and public SEO/GEO files pass through immediately.
+  if (
+    pathname.startsWith('/_astro/') ||
+    pathname.startsWith('/.well-known/') ||
+    STATIC_ASSET_PATHS.has(pathname)
+  ) {
     context.locals.user = null;
     return next();
   }

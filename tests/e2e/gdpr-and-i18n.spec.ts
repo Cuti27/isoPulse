@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 
 const ORIGIN = 'http://127.0.0.1:4391';
@@ -244,5 +245,21 @@ test.describe('GDPR and internationalisation', () => {
     expect(htmlLanding.headers()['link']).toContain('rel="service-doc"');
     expect(htmlLanding.headers()['link']).toContain('rel="describedby"');
     expect(htmlLanding.headers()['link']).toContain('</llms.txt>');
+
+    const skillsIndexRes = await request.get('/.well-known/agent-skills/index.json');
+    expect(skillsIndexRes.status()).toBe(200);
+    const skillsIndex = (await skillsIndexRes.json()) as {
+      $schema: string;
+      skills: Array<{ name: string; type: string; url: string; digest: string }>;
+    };
+    expect(skillsIndex.$schema).toContain('schemas.agentskills.io/discovery');
+    expect(skillsIndex.skills.length).toBeGreaterThanOrEqual(1);
+    const primarySkill = skillsIndex.skills[0];
+    expect(primarySkill.name).toBe('self-host-isopulse');
+    const skillRes = await request.get(primarySkill.url);
+    expect(skillRes.status()).toBe(200);
+    const skillBody = Buffer.from(await skillRes.body());
+    const computedDigest = `sha256:${createHash('sha256').update(skillBody).digest('hex')}`;
+    expect(primarySkill.digest).toBe(computedDigest);
   });
 });
