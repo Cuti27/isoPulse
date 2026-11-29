@@ -246,6 +246,22 @@ function renderProjectDocs(project: CmsProject): string {
   return renderMarkdown(project.docsMarkdown);
 }
 
+const SAFE_EXTERNAL_SCHEMES = new Set(['http:', 'https:', 'mailto:']);
+
+/**
+ * CMS-authored URLs are untrusted input. Only absolute http(s)/mailto links are
+ * rendered as real hrefs so a stored `javascript:` or `data:` payload cannot
+ * execute when an operator opens the inspector.
+ */
+function safeExternalHref(rawUrl: string): string {
+  try {
+    const parsed = new URL(rawUrl);
+    return SAFE_EXTERNAL_SCHEMES.has(parsed.protocol) ? rawUrl : '#';
+  } catch {
+    return '#';
+  }
+}
+
 function formatLinkTarget(url: string, maxLength = 52): string {
   let display = url;
   try {
@@ -845,7 +861,7 @@ function handleClose(): void {
                 </div>
                 <a
                   v-if="project.repoUrl"
-                  :href="project.repoUrl"
+                  :href="safeExternalHref(project.repoUrl)"
                   target="_blank"
                   rel="noopener noreferrer"
                   class="mt-0.5 block truncate font-mono-tech text-[10px] leading-[1.4] text-[var(--text-muted)] underline decoration-[var(--border-strong)] underline-offset-2 transition-colors duration-120 ease-out hover:text-[var(--text-secondary)] hover:decoration-[var(--accent-select)]"
@@ -859,7 +875,7 @@ function handleClose(): void {
                   <a
                     v-for="link in project.links"
                     :key="`${link.label}:${link.url}`"
-                    :href="link.url"
+                    :href="safeExternalHref(link.url)"
                     target="_blank"
                     rel="noopener noreferrer"
                     class="flex min-w-0 items-baseline gap-1.5 font-mono-tech text-[10px] leading-[1.4] text-[var(--text-muted)] transition-colors duration-120 ease-out hover:text-[var(--text-secondary)]"
@@ -917,7 +933,7 @@ function handleClose(): void {
             <a
               v-for="link in nodeLinks"
               :key="`${link.label}:${link.url}`"
-              :href="link.url"
+              :href="safeExternalHref(link.url)"
               target="_blank"
               rel="noopener noreferrer"
               class="flex min-w-0 items-baseline justify-between gap-2 border-t border-[var(--border-subtle)] px-3 py-1.5 font-mono-tech text-[10px] leading-[1.4] transition-colors duration-120 ease-out first:border-t-0 hover:bg-[var(--bg-elevated)]"

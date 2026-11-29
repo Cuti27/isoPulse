@@ -140,9 +140,11 @@ function isAlwaysBlockedIp(ip: string): boolean {
   if (version === 4) {
     const octets = parseIPv4(ip);
     if (!octets) return false;
-    const [a = 0, b = 0] = octets;
+    const [a = 0, b = 0, c = 0, d = 0] = octets;
     if (a === 169 && b === 254) return true;
-    return ip === '100.100.100.200';
+    // Alibaba Cloud metadata (100.100.100.200) and Oracle Cloud (192.0.0.192).
+    if (a === 100 && b === 100 && c === 100 && d === 200) return true;
+    return a === 192 && b === 0 && c === 0 && d === 192;
   }
 
   if (version === 6) {
@@ -154,6 +156,17 @@ function isAlwaysBlockedIp(ip: string): boolean {
 
     // fe80::/10 link-local
     if (((groups[0] ?? 0) & 0xffc0) === 0xfe80) return true;
+
+    // 64:ff9b::/96 NAT64 well-known prefix: an IPv4 metadata target may be
+    // encoded in the low 32 bits, so the whole translation prefix is blocked.
+    const isNat64WellKnown =
+      groups[0] === 0x0064 &&
+      groups[1] === 0xff9b &&
+      groups[2] === 0 &&
+      groups[3] === 0 &&
+      groups[4] === 0 &&
+      groups[5] === 0;
+    if (isNat64WellKnown) return true;
 
     // fd00:ec2::254 (AWS IMDSv6)
     return isEc2Metadata(groups);

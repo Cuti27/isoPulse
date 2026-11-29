@@ -8,8 +8,8 @@ import {
 
 const MANAGED_ENV_KEYS = [
   'ISOPULSE_SECRET_KEY',
-  'ISOPULSE_TEST_REF_TOKEN',
-  'ISOPULSE_UNSET_REF_TOKEN',
+  'PORTAINER_TEST_REF_TOKEN',
+  'PORTAINER_UNSET_REF_TOKEN',
 ] as const;
 
 type ManagedEnvKey = (typeof MANAGED_ENV_KEYS)[number];
@@ -52,28 +52,28 @@ describe('isEncryptionKeyConfigured', () => {
 
 describe('environment variable references', () => {
   it('seals ${ENV_VAR} references without ISOPULSE_SECRET_KEY', () => {
-    const stored = sealSecret('${ISOPULSE_TEST_REF_TOKEN}');
-    expect(stored).toBe('env:ISOPULSE_TEST_REF_TOKEN');
+    const stored = sealSecret('${PORTAINER_TEST_REF_TOKEN}');
+    expect(stored).toBe('env:PORTAINER_TEST_REF_TOKEN');
     expect(isEncryptionKeyConfigured()).toBe(false);
   });
 
   it('resolves the referenced value from process.env', () => {
-    const stored = sealSecret('${ISOPULSE_TEST_REF_TOKEN}');
-    process.env.ISOPULSE_TEST_REF_TOKEN = 'reference-value';
+    const stored = sealSecret('${PORTAINER_TEST_REF_TOKEN}');
+    process.env.PORTAINER_TEST_REF_TOKEN = 'reference-value';
     expect(resolveStoredSecret(stored)).toBe('reference-value');
   });
 
   it('returns null when the referenced variable is missing', () => {
-    const stored = sealSecret('${ISOPULSE_UNSET_REF_TOKEN}');
+    const stored = sealSecret('${PORTAINER_UNSET_REF_TOKEN}');
     expect(resolveStoredSecret(stored)).toBeNull();
   });
 
   it('inspects an env reference without leaking the secret', () => {
-    const inspection = inspectStoredSecret(sealSecret('${ISOPULSE_TEST_REF_TOKEN}'));
+    const inspection = inspectStoredSecret(sealSecret('${PORTAINER_TEST_REF_TOKEN}'));
     expect(inspection).toEqual({
       hasSecret: true,
       secretMode: 'env',
-      secretEnvRef: '${ISOPULSE_TEST_REF_TOKEN}',
+      secretEnvRef: '${PORTAINER_TEST_REF_TOKEN}',
     });
     expect(JSON.stringify(inspection)).not.toContain('reference-value');
   });

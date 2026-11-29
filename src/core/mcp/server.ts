@@ -9,6 +9,7 @@ import {
   listTelemetrySources,
   testTelemetrySourceById,
 } from '../telemetry/server';
+import { validateTargetUrl } from '../telemetry/server/ssrf';
 import type {
   NodeCloudflareBinding,
   NodeGlancesBinding,
@@ -1045,9 +1046,29 @@ function assertSourceKind(
   }
 }
 
-async function runBindNodeTelemetry(args: JsonRecord): Promise<ToolOutcome> {
+async function runBindNodeTelemetry(
+  args: JsonRecord,
+  auth: VerifiedApiToken,
+): Promise<ToolOutcome> {
   const nodeId = readRequiredString(args, 'nodeId');
   const telemetry = parseTelemetryBinding(args.telemetry);
+
+  if (telemetry.probe !== undefined) {
+    // A probe URL makes the server issue an outbound request on every poll, so
+    // binding one is an admin-only action and must pass the anti-SSRF guard at
+    // write time (SEC-05), not only when the probe is later executed.
+    if (!hasRequiredScope(auth.scope, 'admin')) {
+      throw new McpError(-32003, 'Admin scope required to bind active probe URLs');
+    }
+
+    const validation = await validateTargetUrl(telemetry.probe.url);
+    if (!validation.ok) {
+      throw invalidParams(
+        `Unsafe telemetry probe URL: ${validation.error ?? 'blocked by the anti-SSRF policy'}`,
+      );
+    }
+  }
+
   const state = await readCmsState();
 
   const index = state.topology.nodes.findIndex((node) => node.id === nodeId);
@@ -1091,7 +1112,7 @@ async function runTestSource(args: JsonRecord): Promise<ToolOutcome> {
   };
 }
 
-function runTool(name: string, args: JsonRecord): Promise<ToolOutcome> {
+function runTool(name: string, args: JsonRecord, auth: VerifiedApiToken): Promise<ToolOutcome> {
   switch (name) {
     case 'get_topology':
       return runGetTopology(args);
@@ -1114,7 +1135,7 @@ function runTool(name: string, args: JsonRecord): Promise<ToolOutcome> {
     case 'upsert_runbook':
       return runUpsertRunbook(args);
     case 'bind_node_telemetry':
-      return runBindNodeTelemetry(args);
+      return runBindNodeTelemetry(args, auth);
     case 'test_source':
       return runTestSource(args);
     default:
@@ -1139,7 +1160,7 @@ async function handleToolsCall(params: unknown, auth: VerifiedApiToken): Promise
     args = rawArguments;
   }
 
-  const outcome = await runTool(name, args);
+  const outcome = await runTool(name, args, auth);
 
   if (tool.scope !== 'read') {
     await writeAuditLog({
