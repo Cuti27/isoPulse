@@ -364,7 +364,7 @@ export const landingCopy = localizedCopy(
   {
     metaTitle: 'isoPulse — Self-Hosted 3D Network Topology, Telemetry & Docs',
     metaDescription:
-      'Open-source 3D isometric network topology viewer with live telemetry (Glances, Portainer, Probes), 2D CAD editor & Markdown docs. One Docker container, Apache 2.0.',
+      'Open-source 3D isometric network topology viewer with live telemetry (Cloudflare, Zabbix, Glances, Portainer, Probes), MCP server, 2D CAD editor & Markdown docs. One Docker container, Apache 2.0.',
     languageAria: 'Language',
     tagline: 'PRECISION CAD TOPOLOGY',
     nav: {
@@ -410,7 +410,7 @@ export const landingCopy = localizedCopy(
         {
           kicker: '02 // LIVE TELEMETRY',
           title: 'Multi-source SSR aggregation',
-          body: 'Connect Active Probe (HTTP/TCP/TLS), Glances, and Portainer per node while keeping all secrets server-side.',
+          body: 'Connect Active Probe (HTTP/TCP/TLS), Glances, Portainer, Cloudflare, and Zabbix per node with automatic DERIVED flow propagation and server-side secrets.',
         },
         {
           kicker: '03 // 2D CMS & DOCS',
@@ -465,7 +465,7 @@ export const landingCopy = localizedCopy(
       items: [
         {
           q: 'What telemetry sources can I connect today?',
-          a: 'Active Probe (HTTP/HTTPS, TCP, and TLS expiry with zero keys), Glances (CPU, RAM, disk, and containers), and Portainer Swarm (service replicas), all configured in /cms.',
+          a: 'Active Probe (HTTP/HTTPS, TCP, and TLS expiry with zero keys), Glances (CPU, RAM, disk, and containers), Portainer Swarm (service replicas), Cloudflare (GraphQL Analytics & LB with DERIVED edge flow), and Zabbix 6/7 (host discovery & triggers), all configured in /cms.',
         },
         {
           q: 'How do I design and organize my infrastructure?',
@@ -518,7 +518,7 @@ export const landingCopy = localizedCopy(
   {
     metaTitle: 'isoPulse — Topología 3D, Telemetría y Docs Autoalojados',
     metaDescription:
-      'Visor 3D isométrico open-source con telemetría real (Glances, Portainer, Probes), editor CAD 2D y runbooks Markdown. Un contenedor Docker, SQLite WAL, Apache 2.0.',
+      'Visor 3D isométrico open-source con telemetría real (Cloudflare, Zabbix, Glances, Portainer, Probes), servidor MCP, editor CAD 2D y runbooks Markdown. Un contenedor Docker, SQLite WAL, Apache 2.0.',
     languageAria: 'Idioma',
     tagline: 'TOPOLOGÍA CAD DE PRECISIÓN',
     nav: {
@@ -564,7 +564,7 @@ export const landingCopy = localizedCopy(
         {
           kicker: '02 // TELEMETRÍA REAL',
           title: 'Agregación multifuente en SSR',
-          body: 'Conecta Active Probe (HTTP/TCP/TLS), Glances y Portainer por nodo manteniendo todas las claves en servidor.',
+          body: 'Conecta Active Probe (HTTP/TCP/TLS), Glances, Portainer, Cloudflare y Zabbix por nodo con propagación automática de flujo DERIVED y claves en servidor.',
         },
         {
           kicker: '03 // CMS 2D Y DOCS',
@@ -619,7 +619,7 @@ export const landingCopy = localizedCopy(
       items: [
         {
           q: '¿Qué fuentes de métricas puedo conectar hoy?',
-          a: 'Active Probe (pings HTTP/HTTPS, TCP y caducidad TLS sin claves), Glances (CPU, RAM, disco y contenedores) y Portainer Swarm (estado de servicios y réplicas), todo desde /cms.',
+          a: 'Active Probe (pings HTTP/HTTPS, TCP y caducidad TLS sin claves), Glances (CPU, RAM, disco y contenedores), Portainer Swarm (réplicas de servicios), Cloudflare (GraphQL Analytics y LB con flujo DERIVED) y Zabbix 6/7 (discovery de hosts y triggers), todo desde /cms.',
         },
         {
           q: '¿Cómo diseño y organizo mi infraestructura?',

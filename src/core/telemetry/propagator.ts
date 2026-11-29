@@ -198,7 +198,7 @@ export function propagateGraphTelemetry(
 
       derivedByEdge.set(edge.id, {
         edgeId: edge.id,
-        rps: round(share, 2),
+        rps: round(share, 4),
         errorRate: round(resolveEdgeErrorRate(states, edge.from, edge.to), 4),
         sourceId: DERIVED_SOURCE_ID,
         origin: 'derived',
