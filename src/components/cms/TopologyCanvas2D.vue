@@ -1203,7 +1203,7 @@ function copySelectedItems(): void {
   const nodeIds = new Set(nodeMap.keys());
   const internalEdges = props.state.topology.edges
     .filter((edge) => nodeIds.has(edge.from) && nodeIds.has(edge.to))
-    .map((edge) => ({ ...edge }));
+    .map((edge) => Object.assign({}, edge));
 
   clipboard.value = {
     nodes: Array.from(nodeMap.values()).map(cloneNode),

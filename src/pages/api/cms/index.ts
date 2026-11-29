@@ -23,24 +23,26 @@ export const GET: APIRoute = async ({ locals }) => {
   }
 };
 
+function isCmsPayload(value: unknown): value is Partial<CmsState> & {
+  topology: CmsState['topology'];
+} {
+  if (!value || typeof value !== 'object' || !('topology' in value)) return false;
+  const topology = value.topology;
+  if (!topology || typeof topology !== 'object') return false;
+  return (
+    'nodes' in topology &&
+    'edges' in topology &&
+    'groups' in topology &&
+    Array.isArray(topology.nodes) &&
+    Array.isArray(topology.edges) &&
+    Array.isArray(topology.groups)
+  );
+}
+
 export const PUT: APIRoute = async ({ request, locals }) => {
   try {
     const raw: unknown = await request.json();
-    if (!raw || typeof raw !== 'object' || !('topology' in raw)) {
-      return new Response(
-        JSON.stringify({
-          error: 'Invalid CMS payload: topology.nodes, edges, and groups are required',
-        }),
-        { status: 400, headers: JSON_HEADERS },
-      );
-    }
-    const body = raw as Partial<CmsState>;
-    if (
-      !body.topology ||
-      !Array.isArray(body.topology.nodes) ||
-      !Array.isArray(body.topology.edges) ||
-      !Array.isArray(body.topology.groups)
-    ) {
+    if (!isCmsPayload(raw)) {
       return new Response(
         JSON.stringify({
           error: 'Invalid CMS payload: topology.nodes, edges, and groups are required',
@@ -51,12 +53,12 @@ export const PUT: APIRoute = async ({ request, locals }) => {
 
     const saved = await writeCmsState(
       {
-        version: typeof body.version === 'number' ? body.version : 1,
+        version: typeof raw.version === 'number' ? raw.version : 1,
         updatedAt: new Date().toISOString(),
-        topology: body.topology,
-        categories: Array.isArray(body.categories) ? body.categories : [],
-        projects: Array.isArray(body.projects) ? body.projects : [],
-        pages: Array.isArray(body.pages) ? body.pages : [],
+        topology: raw.topology,
+        categories: Array.isArray(raw.categories) ? raw.categories : [],
+        projects: Array.isArray(raw.projects) ? raw.projects : [],
+        pages: Array.isArray(raw.pages) ? raw.pages : [],
       },
       locals.user,
     );

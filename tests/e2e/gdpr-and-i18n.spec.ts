@@ -60,11 +60,12 @@ test.describe('GDPR and internationalisation', () => {
       '/es/login',
     ];
 
-    for (const route of routes) {
+    await routes.reduce<Promise<void>>(async (chain, route) => {
+      await chain;
       await page.goto(route, { waitUntil: 'load' });
       // Give client-side islands (CMS/auth/telemetry) time to fire their fetches.
       await page.waitForTimeout(750);
-    }
+    }, Promise.resolve());
 
     expect(
       violations,
@@ -248,13 +249,32 @@ test.describe('GDPR and internationalisation', () => {
 
     const skillsIndexRes = await request.get('/.well-known/agent-skills/index.json');
     expect(skillsIndexRes.status()).toBe(200);
-    const skillsIndex = (await skillsIndexRes.json()) as {
-      $schema: string;
-      skills: Array<{ name: string; type: string; url: string; digest: string }>;
-    };
-    expect(skillsIndex.$schema).toContain('schemas.agentskills.io/discovery');
-    expect(skillsIndex.skills.length).toBeGreaterThanOrEqual(1);
-    const primarySkill = skillsIndex.skills[0];
+    const skillsRaw: unknown = await skillsIndexRes.json();
+    if (
+      !skillsRaw ||
+      typeof skillsRaw !== 'object' ||
+      !('$schema' in skillsRaw) ||
+      typeof skillsRaw.$schema !== 'string' ||
+      !('skills' in skillsRaw) ||
+      !Array.isArray(skillsRaw.skills)
+    ) {
+      throw new Error('Expected valid Agent Skills discovery index');
+    }
+    expect(skillsRaw.$schema).toContain('schemas.agentskills.io/discovery');
+    expect(skillsRaw.skills.length).toBeGreaterThanOrEqual(1);
+    const primarySkill: unknown = skillsRaw.skills[0];
+    if (
+      !primarySkill ||
+      typeof primarySkill !== 'object' ||
+      !('name' in primarySkill) ||
+      !('url' in primarySkill) ||
+      !('digest' in primarySkill) ||
+      typeof primarySkill.name !== 'string' ||
+      typeof primarySkill.url !== 'string' ||
+      typeof primarySkill.digest !== 'string'
+    ) {
+      throw new Error('Expected valid skill entry');
+    }
     expect(primarySkill.name).toBe('self-host-isopulse');
     const skillRes = await request.get(primarySkill.url);
     expect(skillRes.status()).toBe(200);

@@ -305,31 +305,34 @@ export function createDefaultCmsState(): CmsState {
   };
 }
 
+function isLegacyCmsPayload(value: unknown): value is Partial<CmsState> & {
+  topology: CmsState['topology'];
+} {
+  if (!value || typeof value !== 'object' || !('topology' in value)) return false;
+  const topology = value.topology;
+  if (!topology || typeof topology !== 'object') return false;
+  return (
+    'nodes' in topology &&
+    'edges' in topology &&
+    'groups' in topology &&
+    Array.isArray(topology.nodes) &&
+    Array.isArray(topology.edges) &&
+    Array.isArray(topology.groups)
+  );
+}
+
 function parseCmsJson(raw: string): CmsState | null {
   try {
     const parsed: unknown = JSON.parse(raw);
-    if (
-      parsed &&
-      typeof parsed === 'object' &&
-      'topology' in parsed &&
-      parsed.topology &&
-      typeof parsed.topology === 'object' &&
-      'nodes' in parsed.topology &&
-      'edges' in parsed.topology &&
-      'groups' in parsed.topology &&
-      Array.isArray(parsed.topology.nodes) &&
-      Array.isArray(parsed.topology.edges) &&
-      Array.isArray(parsed.topology.groups)
-    ) {
-      const candidate = parsed as CmsState;
+    if (isLegacyCmsPayload(parsed)) {
       return {
-        version: typeof candidate.version === 'number' ? candidate.version : 1,
+        version: typeof parsed.version === 'number' ? parsed.version : 1,
         updatedAt:
-          typeof candidate.updatedAt === 'string' ? candidate.updatedAt : new Date().toISOString(),
-        topology: candidate.topology,
-        categories: Array.isArray(candidate.categories) ? candidate.categories : [],
-        projects: Array.isArray(candidate.projects) ? candidate.projects : [],
-        pages: Array.isArray(candidate.pages) ? candidate.pages : [],
+          typeof parsed.updatedAt === 'string' ? parsed.updatedAt : new Date().toISOString(),
+        topology: parsed.topology,
+        categories: Array.isArray(parsed.categories) ? parsed.categories : [],
+        projects: Array.isArray(parsed.projects) ? parsed.projects : [],
+        pages: Array.isArray(parsed.pages) ? parsed.pages : [],
       };
     }
   } catch {

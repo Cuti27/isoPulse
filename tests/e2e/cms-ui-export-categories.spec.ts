@@ -17,6 +17,17 @@ async function loginAsAdmin(page: Page): Promise<void> {
   await completeLogin(page);
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function readCategoryNames(payload: unknown): string[] {
+  if (!isRecord(payload) || !Array.isArray(payload.categories)) return [];
+  return payload.categories
+    .filter((entry): entry is Record<string, unknown> => isRecord(entry))
+    .map((entry) => (typeof entry.name === 'string' ? entry.name : ''));
+}
+
 async function saveCms(page: Page): Promise<void> {
   const saveResponse = page.waitForResponse(
     (response) => response.url().endsWith('/api/cms') && response.request().method() === 'PUT',
@@ -45,16 +56,13 @@ test.describe('CMS, categories, projects, sources and export', () => {
 
     const me = await page.request.get('/api/auth/me');
     expect(me.status()).toBe(200);
-    const authState = (await me.json()) as {
-      authEnabled: boolean;
-      datasetMode: string;
-      isAdmin: boolean;
-      canEdit: boolean;
-    };
-    expect(authState.authEnabled).toBe(true);
-    expect(authState.datasetMode).toBe('instance');
-    expect(authState.isAdmin).toBe(true);
-    expect(authState.canEdit).toBe(true);
+    const authRaw: unknown = await me.json();
+    expect(isRecord(authRaw)).toBe(true);
+    if (!isRecord(authRaw)) throw new Error('Expected auth payload object');
+    expect(authRaw.authEnabled).toBe(true);
+    expect(authRaw.datasetMode).toBe('instance');
+    expect(authRaw.isAdmin).toBe(true);
+    expect(authRaw.canEdit).toBe(true);
   });
 
   test.describe('authenticated workspace', () => {
@@ -73,12 +81,8 @@ test.describe('CMS, categories, projects, sources and export', () => {
 
       await saveCms(page);
 
-      const persisted = (await (await page.request.get('/api/cms')).json()) as {
-        categories: Array<{ name: string }>;
-      };
-      expect(persisted.categories.some((category) => category.name === 'Kubernetes E2E')).toBe(
-        true,
-      );
+      const persisted: unknown = await (await page.request.get('/api/cms')).json();
+      expect(readCategoryNames(persisted)).toContain('Kubernetes E2E');
 
       await page.reload();
       await expect(page.getByText(/CARGADOS \d+ NODOS @/)).toBeVisible();
@@ -92,10 +96,8 @@ test.describe('CMS, categories, projects, sources and export', () => {
 
       await saveCms(page);
 
-      const cleaned = (await (await page.request.get('/api/cms')).json()) as {
-        categories: Array<{ name: string }>;
-      };
-      expect(cleaned.categories.some((category) => category.name === 'Kubernetes E2E')).toBe(false);
+      const cleaned: unknown = await (await page.request.get('/api/cms')).json();
+      expect(readCategoryNames(cleaned)).not.toContain('Kubernetes E2E');
     });
 
     test('PROJECTS: default catalog loads and a new project is created', async ({ page }) => {
@@ -161,14 +163,14 @@ test.describe('CMS, categories, projects, sources and export', () => {
       expect(download.suggestedFilename()).toBe('isopulse-cms.json');
       const downloadPath = await download.path();
       expect(downloadPath).not.toBeNull();
+      if (!downloadPath) throw new Error('Expected downloaded JSON path');
 
-      const rawJson = await readFile(downloadPath as string, 'utf8');
-      const exported = JSON.parse(rawJson) as {
-        topology: { nodes: unknown; edges: unknown; groups: unknown };
-        categories: unknown;
-        projects: unknown;
-        pages: unknown;
-      };
+      const rawJson = await readFile(downloadPath, 'utf8');
+      const exported: unknown = JSON.parse(rawJson);
+      expect(isRecord(exported)).toBe(true);
+      if (!isRecord(exported) || !isRecord(exported.topology)) {
+        throw new Error('Expected exported topology object');
+      }
 
       expect(Array.isArray(exported.topology.nodes)).toBe(true);
       expect(Array.isArray(exported.topology.edges)).toBe(true);
