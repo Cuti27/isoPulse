@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import type { CmsCategory, CmsDocPage, CmsProject, CmsState } from '../../core/cms/types';
 import { getClientLocaleFromLocation } from '../../core/i18n';
 import { cmsAppCopy } from '../../core/i18n/app';
@@ -19,6 +19,15 @@ import SourcesManager from './SourcesManager.vue';
 import TopologyCanvas2D from './TopologyCanvas2D.vue';
 
 type CmsTab = 'topology' | 'projects' | 'categories' | 'sources' | 'access';
+
+type BackupMode = 'export' | 'import';
+
+interface RestoredCounts {
+  nodes: number;
+  edges: number;
+  groups: number;
+  sources: number;
+}
 
 interface AuthState {
   authEnabled: boolean;
@@ -65,10 +74,27 @@ const activeTab = ref<CmsTab>('topology');
 const initialNodeId = ref<string | null>(null);
 const initialProjectId = ref<string | null>(null);
 const fileInputRef = ref<HTMLInputElement | null>(null);
+const backupFileInputRef = ref<HTMLInputElement | null>(null);
+const backupPassphraseRef = ref<HTMLInputElement | null>(null);
+const backupMode = ref<BackupMode | null>(null);
+const backupPassphrase = ref('');
+const backupConfirmPassphrase = ref('');
+const backupFile = ref<File | null>(null);
+const backupBusy = ref(false);
+const backupError = ref('');
 
 const nodeCount = computed(() => state.value?.topology.nodes.length ?? 0);
 const projectCount = computed(() => state.value?.projects.length ?? 0);
 const categoryCount = computed(() => state.value?.categories.length ?? 0);
+
+const backupCanSubmit = computed(() => {
+  if (backupBusy.value || backupMode.value === null) return false;
+  if (backupPassphrase.value.length < 12) return false;
+  if (backupMode.value === 'export') {
+    return backupPassphrase.value === backupConfirmPassphrase.value;
+  }
+  return backupFile.value !== null;
+});
 
 const tabs = computed<Array<{ id: CmsTab; label: string }>>(() => {
   const items: Array<{ id: CmsTab; label: string }> = [
@@ -414,6 +440,169 @@ function exportJson(): void {
   statusMessage.value = tr(`EXPORTED @ ${stamp()}`, `EXPORTADO @ ${stamp()}`);
 }
 
+function openBackup(mode: BackupMode): void {
+  backupMode.value = mode;
+  backupError.value = '';
+  void nextTick(() => {
+    backupPassphraseRef.value?.focus();
+  });
+}
+
+/** Clears every secret/temporary field immediately; call before closing the dialog. */
+function clearBackupInputs(): void {
+  backupPassphrase.value = '';
+  backupConfirmPassphrase.value = '';
+  backupFile.value = null;
+  backupError.value = '';
+  if (backupFileInputRef.value !== null) backupFileInputRef.value.value = '';
+}
+
+function closeBackup(): void {
+  backupMode.value = null;
+  backupBusy.value = false;
+  clearBackupInputs();
+}
+
+function triggerBackupFilePick(): void {
+  backupFileInputRef.value?.click();
+}
+
+function handleBackupFileChange(event: Event): void {
+  const input = event.target;
+  if (!(input instanceof HTMLInputElement)) return;
+  backupFile.value = input.files?.[0] ?? null;
+  backupError.value = '';
+}
+
+/** Extracts the API error message from the shared `{ error: string }` contract. */
+async function readBackupError(response: Response, fallback: string): Promise<string> {
+  try {
+    const payload: unknown = await response.json();
+    if (isRecord(payload) && typeof payload.error === 'string' && payload.error.trim() !== '') {
+      return payload.error.trim().toUpperCase();
+    }
+  } catch {
+    // The response carried no JSON body.
+  }
+  return `${fallback} (${response.status})`;
+}
+
+function nonNegativeCount(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;
+}
+
+/** Validates `{ ok: true, restored: { nodes, edges, groups, sources } }`. */
+function parseRestoredCounts(raw: unknown): RestoredCounts | null {
+  if (!isRecord(raw) || raw.ok !== true) return null;
+  const restored = raw.restored;
+  if (!isRecord(restored)) return null;
+  const nodes = nonNegativeCount(restored.nodes);
+  const edges = nonNegativeCount(restored.edges);
+  const groups = nonNegativeCount(restored.groups);
+  const sources = nonNegativeCount(restored.sources);
+  if (nodes === null || edges === null || groups === null || sources === null) return null;
+  return { nodes, edges, groups, sources };
+}
+
+function restoredStatusMessage(counts: RestoredCounts | null): string {
+  if (counts === null) return t.backup.importSuccess;
+  return `${t.backup.importSuccess} // ${counts.nodes} N / ${counts.edges} E / ${counts.groups} G / ${counts.sources} S`;
+}
+
+function downloadEncryptedBackup(payload: unknown): void {
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = 'isopulse-backup.enc.json';
+  anchor.click();
+  URL.revokeObjectURL(url);
+}
+
+async function submitBackupExport(): Promise<void> {
+  if (backupBusy.value || backupMode.value !== 'export') return;
+  const passphrase = backupPassphrase.value;
+  if (passphrase.length < 12) {
+    backupError.value = t.backup.passphraseTooShort;
+    return;
+  }
+  if (passphrase !== backupConfirmPassphrase.value) {
+    backupError.value = t.backup.passphraseMismatch;
+    return;
+  }
+  backupBusy.value = true;
+  backupError.value = '';
+  try {
+    const response = await fetch('/api/backup/export', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify({ passphrase }),
+    });
+    if (!response.ok) throw new Error(await readBackupError(response, t.backup.exportFailed));
+    const payload: unknown = await response.json();
+    if (backupMode.value !== 'export') return;
+    downloadEncryptedBackup(payload);
+    statusMessage.value = `${t.backup.exportSuccess} @ ${stamp()}`;
+    closeBackup();
+  } catch (error) {
+    if (backupMode.value !== 'export') return;
+    backupError.value = error instanceof Error ? error.message : t.backup.exportFailed;
+  } finally {
+    if (backupMode.value === 'export') backupBusy.value = false;
+  }
+}
+
+async function submitBackupImport(): Promise<void> {
+  if (backupBusy.value || backupMode.value !== 'import') return;
+  const passphrase = backupPassphrase.value;
+  const file = backupFile.value;
+  if (passphrase.length < 12) {
+    backupError.value = t.backup.passphraseTooShort;
+    return;
+  }
+  if (file === null) {
+    backupError.value = t.backup.fileRequired;
+    return;
+  }
+  backupBusy.value = true;
+  backupError.value = '';
+  try {
+    let backup: unknown;
+    try {
+      backup = JSON.parse(await file.text());
+    } catch {
+      throw new Error(t.backup.invalidJson);
+    }
+    const response = await fetch('/api/backup/import', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify({ passphrase, backup }),
+    });
+    if (!response.ok) throw new Error(await readBackupError(response, t.backup.importFailed));
+    const counts = parseRestoredCounts(await response.json());
+    if (backupMode.value !== 'import') return;
+    closeBackup();
+    await loadState();
+    statusMessage.value = restoredStatusMessage(counts);
+  } catch (error) {
+    if (backupMode.value !== 'import') return;
+    backupError.value = error instanceof Error ? error.message : t.backup.importFailed;
+  } finally {
+    if (backupMode.value === 'import') backupBusy.value = false;
+  }
+}
+
+function handleBackupSubmit(): void {
+  if (backupMode.value === 'export') void submitBackupExport();
+  else if (backupMode.value === 'import') void submitBackupImport();
+}
+
+function handleGlobalKeydown(event: KeyboardEvent): void {
+  if (event.key === 'Escape' && backupMode.value !== null) {
+    closeBackup();
+  }
+}
+
 function handleChange(): void {
   isDirty.value = true;
   statusMessage.value = tr('UNSAVED CHANGES', 'CAMBIOS SIN GUARDAR');
@@ -432,8 +621,13 @@ onMounted(() => {
     initialProjectId.value = projectId;
     activeTab.value = 'projects';
   }
+  window.addEventListener('keydown', handleGlobalKeydown);
   void loadState();
   void loadAuthState();
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', handleGlobalKeydown);
 });
 </script>
 
@@ -530,6 +724,41 @@ onMounted(() => {
             </button>
           </div>
         </div>
+
+        <div v-if="authState.isAdmin" class="border-t border-[var(--border-subtle)] py-2">
+          <div
+            class="mb-1.5 font-mono-tech text-[10px] uppercase tracking-[0.08em] text-[var(--text-muted)]"
+          >
+            {{ t.backup.section }}
+          </div>
+          <div class="grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              class="flex h-7 items-center justify-center rounded-sm border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 font-mono-tech text-[10px] uppercase tracking-[0.06em] text-[var(--text-secondary)] transition-colors duration-[120ms] ease-out hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+              @click="
+                () => {
+                  close();
+                  openBackup('import');
+                }
+              "
+            >
+              {{ t.backup.import }}
+            </button>
+            <button
+              type="button"
+              class="flex h-7 items-center justify-center rounded-sm border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 font-mono-tech text-[10px] uppercase tracking-[0.06em] text-[var(--text-secondary)] transition-colors duration-[120ms] ease-out hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-50"
+              :disabled="state === null"
+              @click="
+                () => {
+                  close();
+                  openBackup('export');
+                }
+              "
+            >
+              {{ t.backup.export }}
+            </button>
+          </div>
+        </div>
       </template>
     </AppNavbar>
 
@@ -609,5 +838,215 @@ onMounted(() => {
         </span>
       </div>
     </div>
+
+    <div
+      v-if="backupMode !== null"
+      class="fixed inset-0 z-50 flex items-center justify-center bg-[var(--bg-canvas)]/70 p-4"
+      @click.self="closeBackup"
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="backup-dialog-title"
+        class="w-full max-w-md rounded-sm border border-[var(--border-strong)] bg-[var(--bg-panel)] shadow-lg"
+      >
+        <div
+          class="flex items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-4 py-3"
+        >
+          <h2
+            id="backup-dialog-title"
+            class="font-mono-tech text-[11px] uppercase tracking-[0.08em] text-[var(--text-primary)]"
+          >
+            {{ backupMode === 'export' ? t.backup.exportTitle : t.backup.importTitle }}
+          </h2>
+          <button type="button" class="backup-btn" @click="closeBackup">
+            {{ t.backup.close }}
+          </button>
+        </div>
+
+        <form class="flex flex-col gap-3 px-4 py-3" @submit.prevent="handleBackupSubmit">
+          <p class="font-mono-tech text-[10px] leading-[1.5] text-[var(--text-muted)]">
+            {{ t.backup.hint }}
+          </p>
+
+          <div v-if="backupMode === 'import'">
+            <span class="backup-label">{{ t.backup.chooseFile }}</span>
+            <input
+              ref="backupFileInputRef"
+              type="file"
+              accept=".json,application/json"
+              class="hidden"
+              @change="handleBackupFileChange"
+            />
+            <div class="flex items-center gap-2">
+              <button
+                type="button"
+                class="backup-btn flex-1 justify-start"
+                :disabled="backupBusy"
+                @click="triggerBackupFilePick"
+              >
+                {{ backupFile === null ? t.backup.chooseFile : t.backup.changeFile }}
+              </button>
+            </div>
+            <p
+              class="mt-1 truncate font-mono-tech text-[10px] tracking-[0.04em]"
+              :class="
+                backupFile === null ? 'text-[var(--text-muted)]' : 'text-[var(--text-primary)]'
+              "
+            >
+              {{ backupFile?.name ?? t.backup.noFile }}
+            </p>
+            <p
+              class="mt-0.5 font-mono-tech text-[9px] uppercase tracking-[0.06em] text-[var(--text-muted)]"
+            >
+              {{ t.backup.fileHint }}
+            </p>
+          </div>
+
+          <div>
+            <label class="backup-label" for="backup-passphrase">{{ t.backup.passphrase }}</label>
+            <input
+              id="backup-passphrase"
+              ref="backupPassphraseRef"
+              v-model="backupPassphrase"
+              type="password"
+              class="backup-input"
+              autocomplete="new-password"
+              spellcheck="false"
+              :disabled="backupBusy"
+            />
+          </div>
+
+          <div v-if="backupMode === 'export'">
+            <label class="backup-label" for="backup-confirm">
+              {{ t.backup.confirmPassphrase }}
+            </label>
+            <input
+              id="backup-confirm"
+              v-model="backupConfirmPassphrase"
+              type="password"
+              class="backup-input"
+              autocomplete="new-password"
+              spellcheck="false"
+              :disabled="backupBusy"
+            />
+          </div>
+
+          <p
+            v-if="backupError !== ''"
+            role="alert"
+            class="font-mono-tech text-[10px] leading-[1.5] uppercase tracking-[0.04em] text-[var(--status-down)]"
+          >
+            {{ backupError }}
+          </p>
+
+          <div
+            class="flex items-center justify-end gap-2 border-t border-[var(--border-subtle)] pt-3"
+          >
+            <button type="button" class="backup-btn" :disabled="backupBusy" @click="closeBackup">
+              {{ t.backup.cancel }}
+            </button>
+            <button
+              type="submit"
+              class="backup-btn backup-btn-primary"
+              :disabled="!backupCanSubmit"
+            >
+              {{
+                backupBusy
+                  ? backupMode === 'export'
+                    ? t.backup.workingExport
+                    : t.backup.workingImport
+                  : backupMode === 'export'
+                    ? t.backup.exportSubmit
+                    : t.backup.importSubmit
+              }}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
   </div>
 </template>
+
+<style scoped>
+.backup-label {
+  display: block;
+  margin-bottom: 4px;
+  font-family: 'IBM Plex Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  font-size: 10px;
+  line-height: 1.4;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-secondary);
+}
+
+.backup-input {
+  display: block;
+  width: 100%;
+  border-radius: 2px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-elevated);
+  padding: 5px 7px;
+  font-family: 'IBM Plex Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--text-primary);
+  outline: none;
+  transition: border-color 120ms ease-out;
+}
+
+.backup-input:hover,
+.backup-input:focus {
+  border-color: var(--border-strong);
+}
+
+.backup-input:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.backup-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  border-radius: 2px;
+  border: 1px solid var(--border-subtle);
+  background-color: transparent;
+  padding: 0 9px;
+  font-family: 'IBM Plex Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  font-size: 10px;
+  line-height: 1;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    border-color 120ms ease-out,
+    color 120ms ease-out,
+    background-color 120ms ease-out;
+}
+
+.backup-btn:hover:enabled {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.backup-btn:disabled {
+  cursor: not-allowed;
+  color: var(--text-muted);
+  opacity: 0.6;
+}
+
+.backup-btn-primary {
+  border-color: var(--brand-primary);
+  color: var(--brand-primary);
+}
+
+.backup-btn-primary:hover:enabled {
+  border-color: var(--brand-primary);
+  background-color: var(--bg-elevated);
+  color: var(--brand-primary);
+}
+</style>

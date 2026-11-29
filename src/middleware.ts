@@ -149,12 +149,13 @@ export const onRequest = defineMiddleware(async (context, next) => {
   }
 
   // Admin-only endpoints: user management, API token management, audit logs,
-  // and telemetry source mutations
+  // encrypted backup export/import, and telemetry source mutations
   if (
     pathname.startsWith('/api/users') ||
     pathname === '/api/tokens' ||
     pathname.startsWith('/api/tokens/') ||
     pathname === '/api/audit' ||
+    pathname.startsWith('/api/backup/') ||
     (pathname.startsWith('/api/sources') && method !== 'GET')
   ) {
     if (!user) {
