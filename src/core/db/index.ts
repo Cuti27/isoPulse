@@ -94,6 +94,21 @@ async function initializeDb(): Promise<AppDatabase> {
   `);
 
   await client.execute(`
+    CREATE TABLE IF NOT EXISTS api_tokens (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      prefix TEXT NOT NULL,
+      token_hash TEXT NOT NULL UNIQUE,
+      scope TEXT NOT NULL,
+      created_by TEXT NOT NULL,
+      last_used_at TEXT,
+      expires_at TEXT,
+      revoked_at TEXT,
+      created_at TEXT NOT NULL
+    );
+  `);
+
+  await client.execute(`
     CREATE TABLE IF NOT EXISTS telemetry_sources (
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL,

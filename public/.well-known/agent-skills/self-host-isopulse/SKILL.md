@@ -82,7 +82,30 @@ Set `ISOPULSE_PUBLIC_LANDING=true` and `ISOPULSE_PUBLIC_READ=true` alongside `IS
    - **Portainer:** Base URL (`https://portainer.internal:9443`) + read-only `X-API-Key` (pass `${PORTAINER_API_KEY}` for zero secrets in SQLite, or store AES-256-GCM encrypted).
 3. Click **TEST** to verify reachability, then bind nodes in **TOPOLOGY 2D -> Inspector -> TELEMETRY** and click **SAVE**.
 
-## 4. Machine-Readable References
+## 4. Optional MCP Server for AI Agents
+
+isoPulse can expose a Model Context Protocol server so Antigravity, Claude Code, Cursor, and other MCP clients can read a topology, query live telemetry, and apply edits.
+
+- **Opt-in:** set `ISOPULSE_MCP_ENABLED=true` (default `false`, so `/api/mcp` stays closed). Optionally set `ISOPULSE_MCP_TOKEN` for a static headless token; it carries `ADMIN` scope, so prefer scoped `ACCESS` tokens for external agents.
+- **Authentication:** send `Authorization: Bearer isp_live_...`. As `admin`, create scoped tokens (`READ`, `WRITE`, `ADMIN`) in `/cms -> ACCESS`; the value is shown once and can be revoked there at any time.
+- **Endpoint:** `POST https://your-domain/api/mcp`.
+
+```json
+{
+  "mcpServers": {
+    "isopulse": {
+      "url": "https://isopulse.example.com/api/mcp",
+      "headers": {
+        "Authorization": "Bearer isp_live_your_token_here"
+      }
+    }
+  }
+}
+```
+
+`READ` exposes `get_topology`, `get_live_metrics`, `search_docs`, and `list_sources` plus the `isopulse://topology`, `isopulse://metrics`, and `isopulse://docs` resources. `WRITE` adds `upsert_zone`, `upsert_node`, `delete_node`, `connect_nodes`, `upsert_project`, `upsert_runbook`, and `bind_node_telemetry`; node writes run through CAD auto-layout so they never overlap. `ADMIN` adds `test_source`. Every mutation is traced in the Audit Log as `mcp:<tokenName>`.
+
+## 5. Machine-Readable References
 
 - Full guide (Markdown via content negotiation): `GET https://isopulse.cutillaslab.xyz/en/guide` with `Accept: text/markdown`
 - LLMs overview: `https://isopulse.cutillaslab.xyz/llms.txt`

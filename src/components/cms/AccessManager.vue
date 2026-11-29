@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { getClientLocaleFromLocation } from '../../core/i18n';
 import { cmsAppCopy } from '../../core/i18n/app';
 
 type CmsRole = 'admin' | 'editor' | 'viewer';
+type TokenScope = 'read' | 'write' | 'admin';
 
 interface AccessUser {
   id: string;
@@ -35,18 +36,38 @@ interface UserDraft {
   password: string;
 }
 
+interface ApiToken {
+  id: string;
+  name: string;
+  prefix: string;
+  scope: TokenScope;
+  createdBy: string;
+  lastUsedAt: string | null;
+  expiresAt: string | null;
+  revokedAt: string | null;
+  createdAt: string;
+}
+
+interface TokenDraft {
+  name: string;
+  scope: TokenScope;
+}
+
 const props = withDefaults(
   defineProps<{
     authEnabled: boolean;
     publicRead: boolean;
     currentUserId?: string | null;
+    isAdmin?: boolean;
   }>(),
   {
     currentUserId: null,
+    isAdmin: true,
   },
 );
 
 const ROLE_OPTIONS: CmsRole[] = ['admin', 'editor', 'viewer'];
+const SCOPE_OPTIONS: TokenScope[] = ['read', 'write', 'admin'];
 
 const locale = getClientLocaleFromLocation();
 const t = cmsAppCopy[locale];
@@ -65,11 +86,27 @@ const creating = ref(false);
 const deletingId = ref<string | null>(null);
 const feedback = ref<Feedback | null>(null);
 
+const tokens = ref<ApiToken[]>([]);
+const tokensLoading = ref(true);
+const tokensError = ref<string | null>(null);
+const mcpEnabled = ref(false);
+const tokenCreating = ref(false);
+const revokingTokenId = ref<string | null>(null);
+const tokenFeedback = ref<Feedback | null>(null);
+const revealedToken = ref<string | null>(null);
+const tokenCopied = ref(false);
+let copyResetTimer: number | undefined;
+
 const draft = ref<UserDraft>({
   username: '',
   displayName: '',
   role: 'viewer',
   password: '',
+});
+
+const tokenDraft = ref<TokenDraft>({
+  name: '',
+  scope: 'read',
 });
 
 const userCount = computed(() => users.value.length);
@@ -83,6 +120,14 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isCmsRole(value: unknown): value is CmsRole {
   return value === 'admin' || value === 'editor' || value === 'viewer';
+}
+
+function isTokenScope(value: unknown): value is TokenScope {
+  return value === 'read' || value === 'write' || value === 'admin';
+}
+
+function readNullableString(value: unknown): string | null {
+  return typeof value === 'string' ? value : null;
 }
 
 function parseUser(value: unknown): AccessUser | null {
@@ -118,11 +163,50 @@ function parseAuditEntry(value: unknown): AuditEntry | null {
   }
   return {
     id: value.id,
-    actorUserId: typeof value.actorUserId === 'string' ? value.actorUserId : null,
+    actorUserId: readNullableString(value.actorUserId),
     actorUsername: value.actorUsername,
     action: value.action,
     summary: value.summary,
     createdAt: value.createdAt,
+  };
+}
+
+function parseApiToken(value: unknown): ApiToken | null {
+  if (!isRecord(value)) return null;
+  if (
+    typeof value.id !== 'string' ||
+    typeof value.name !== 'string' ||
+    typeof value.prefix !== 'string' ||
+    !isTokenScope(value.scope) ||
+    typeof value.createdBy !== 'string' ||
+    typeof value.createdAt !== 'string'
+  ) {
+    return null;
+  }
+  return {
+    id: value.id,
+    name: value.name,
+    prefix: value.prefix,
+    scope: value.scope,
+    createdBy: value.createdBy,
+    lastUsedAt: readNullableString(value.lastUsedAt),
+    expiresAt: readNullableString(value.expiresAt),
+    revokedAt: readNullableString(value.revokedAt),
+    createdAt: value.createdAt,
+  };
+}
+
+interface TokensPayload {
+  mcpEnabled: boolean;
+  tokens: ApiToken[];
+}
+
+function parseTokensPayload(value: unknown): TokensPayload | null {
+  if (!isRecord(value) || typeof value.mcpEnabled !== 'boolean') return null;
+  if (!Array.isArray(value.tokens)) return null;
+  return {
+    mcpEnabled: value.mcpEnabled,
+    tokens: value.tokens.map(parseApiToken).filter((token): token is ApiToken => token !== null),
   };
 }
 
@@ -167,6 +251,22 @@ function actionTone(action: string): string {
   return 'var(--text-secondary)';
 }
 
+function scopeTone(scope: TokenScope): string {
+  if (scope === 'admin') return 'var(--brand-primary)';
+  if (scope === 'write') return 'var(--status-degraded)';
+  return 'var(--text-secondary)';
+}
+
+function maskTokenPrefix(prefix: string): string {
+  if (prefix.length === 0) return '—';
+  if (prefix.includes('•')) return prefix;
+  return `${prefix}••••`;
+}
+
+function statusTone(revokedAt: string | null): string {
+  return revokedAt === null ? 'var(--status-healthy)' : 'var(--status-down)';
+}
+
 async function loadUsers(): Promise<void> {
   usersLoading.value = true;
   usersError.value = null;
@@ -202,6 +302,24 @@ async function loadLogs(): Promise<void> {
     logsError.value = describeError(error, tr('AUDIT LOAD FAILED', 'CARGA DE AUDITORÍA FALLIDA'));
   } finally {
     logsLoading.value = false;
+  }
+}
+
+async function loadTokens(): Promise<void> {
+  tokensLoading.value = true;
+  tokensError.value = null;
+  try {
+    const response = await fetch('/api/tokens', { headers: { accept: 'application/json' } });
+    if (!response.ok) throw new Error(`GET /api/tokens failed (${response.status})`);
+    const payload: unknown = await response.json();
+    const parsed = parseTokensPayload(payload);
+    if (parsed === null) throw new Error('Malformed /api/tokens payload');
+    mcpEnabled.value = parsed.mcpEnabled;
+    tokens.value = parsed.tokens;
+  } catch (error) {
+    tokensError.value = describeError(error, t.access.tokens.loadFailed);
+  } finally {
+    tokensLoading.value = false;
   }
 }
 
@@ -307,8 +425,148 @@ async function deleteUser(user: AccessUser): Promise<void> {
   }
 }
 
+async function writeClipboard(text: string): Promise<boolean> {
+  try {
+    if (window.isSecureContext && typeof navigator.clipboard?.writeText === 'function') {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Fall through to the legacy path.
+  }
+  try {
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.setAttribute('readonly', '');
+    textarea.style.position = 'fixed';
+    textarea.style.opacity = '0';
+    document.body.appendChild(textarea);
+    textarea.select();
+    const copied = document.execCommand('copy');
+    document.body.removeChild(textarea);
+    return copied;
+  } catch {
+    return false;
+  }
+}
+
+function dismissRevealedToken(): void {
+  revealedToken.value = null;
+  tokenCopied.value = false;
+  if (copyResetTimer !== undefined) {
+    window.clearTimeout(copyResetTimer);
+    copyResetTimer = undefined;
+  }
+}
+
+async function copyTokenToClipboard(): Promise<void> {
+  const value = revealedToken.value;
+  if (value === null) return;
+  const copied = await writeClipboard(value);
+  if (!copied) {
+    tokenFeedback.value = { tone: 'error', text: t.access.tokens.copyFailed };
+    return;
+  }
+  tokenFeedback.value = null;
+  tokenCopied.value = true;
+  if (copyResetTimer !== undefined) window.clearTimeout(copyResetTimer);
+  copyResetTimer = window.setTimeout(() => {
+    tokenCopied.value = false;
+    copyResetTimer = undefined;
+  }, 1600);
+}
+
+async function createToken(): Promise<void> {
+  if (tokenCreating.value) return;
+  const name = tokenDraft.value.name.trim();
+  tokenFeedback.value = null;
+
+  if (name.length === 0) {
+    tokenFeedback.value = { tone: 'error', text: t.access.tokens.nameRequired };
+    return;
+  }
+
+  tokenCreating.value = true;
+  try {
+    const response = await fetch('/api/tokens', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify({ name, scope: tokenDraft.value.scope }),
+    });
+    if (!response.ok) {
+      const payload: unknown = await response.json().catch(() => null);
+      throw new Error(readError(payload, `POST /api/tokens failed (${response.status})`));
+    }
+    const payload: unknown = await response.json();
+    if (
+      !isRecord(payload) ||
+      typeof payload.rawToken !== 'string' ||
+      payload.rawToken.length === 0 ||
+      parseApiToken(payload.token) === null
+    ) {
+      throw new Error('Malformed /api/tokens payload');
+    }
+    dismissRevealedToken();
+    revealedToken.value = payload.rawToken;
+    tokenDraft.value = { name: '', scope: tokenDraft.value.scope };
+    tokenFeedback.value = {
+      tone: 'ok',
+      text: tr(`TOKEN ${name.toUpperCase()} CREATED`, `TOKEN ${name.toUpperCase()} CREADO`),
+    };
+    await Promise.all([loadTokens(), loadLogs()]);
+  } catch (error) {
+    tokenFeedback.value = {
+      tone: 'error',
+      text: describeError(error, t.access.tokens.createFailed).toUpperCase(),
+    };
+  } finally {
+    tokenCreating.value = false;
+  }
+}
+
+async function revokeToken(token: ApiToken): Promise<void> {
+  if (revokingTokenId.value !== null || token.revokedAt !== null) return;
+  revokingTokenId.value = token.id;
+  tokenFeedback.value = null;
+  try {
+    const response = await fetch(`/api/tokens/${encodeURIComponent(token.id)}`, {
+      method: 'DELETE',
+      headers: { accept: 'application/json' },
+    });
+    if (!response.ok) {
+      const payload: unknown = await response.json().catch(() => null);
+      throw new Error(readError(payload, `DELETE /api/tokens failed (${response.status})`));
+    }
+    tokenFeedback.value = {
+      tone: 'ok',
+      text: tr(
+        `TOKEN ${token.name.toUpperCase()} REVOKED`,
+        `TOKEN ${token.name.toUpperCase()} REVOCADO`,
+      ),
+    };
+    await Promise.all([loadTokens(), loadLogs()]);
+  } catch (error) {
+    tokenFeedback.value = {
+      tone: 'error',
+      text: describeError(error, t.access.tokens.revokeFailed).toUpperCase(),
+    };
+  } finally {
+    revokingTokenId.value = null;
+  }
+}
+
 onMounted(() => {
-  void Promise.all([loadUsers(), loadLogs()]);
+  const requests: Promise<void>[] = [loadUsers(), loadLogs()];
+  if (props.isAdmin) {
+    requests.push(loadTokens());
+  } else {
+    tokensLoading.value = false;
+  }
+  void Promise.all(requests);
+});
+
+onBeforeUnmount(() => {
+  if (copyResetTimer !== undefined) window.clearTimeout(copyResetTimer);
 });
 </script>
 
@@ -604,6 +862,272 @@ onMounted(() => {
           </table>
         </div>
       </section>
+
+      <section
+        class="flex min-h-0 flex-col rounded-sm border border-[var(--border-subtle)] bg-[var(--bg-panel)] lg:col-span-12"
+      >
+        <header
+          class="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-b border-[var(--border-subtle)] px-3 py-2.5"
+        >
+          <div class="flex flex-wrap items-baseline gap-2">
+            <p
+              class="font-mono-tech text-[10px] uppercase tracking-[0.08em] text-[var(--text-primary)]"
+            >
+              {{ t.access.tokens.title }}
+            </p>
+            <span class="font-mono-tech text-[10px] tabular-nums text-[var(--text-muted)]">
+              {{ tokens.length }}
+            </span>
+            <span
+              class="access-tag"
+              :style="{
+                borderColor: mcpEnabled ? 'var(--status-healthy)' : 'var(--text-muted)',
+                color: mcpEnabled ? 'var(--status-healthy)' : 'var(--text-muted)',
+              }"
+            >
+              {{ mcpEnabled ? t.access.tokens.mcpEnabled : t.access.tokens.mcpDisabled }}
+            </span>
+          </div>
+          <p class="font-mono-tech text-[9px] uppercase tracking-[0.06em] text-[var(--text-muted)]">
+            {{ t.access.tokens.mcpHint }}
+          </p>
+        </header>
+
+        <form
+          class="border-b border-[var(--border-subtle)] px-3 py-3"
+          @submit.prevent="createToken"
+        >
+          <div class="grid gap-2 sm:grid-cols-[minmax(0,1fr)_140px_auto] sm:items-end">
+            <div>
+              <label class="access-label" for="mcp-token-name">{{ t.access.tokens.name }}</label>
+              <input
+                id="mcp-token-name"
+                v-model="tokenDraft.name"
+                type="text"
+                class="access-input"
+                placeholder="grafana-readonly"
+                autocomplete="off"
+                spellcheck="false"
+              />
+            </div>
+            <div>
+              <label class="access-label" for="mcp-token-scope">{{ t.access.tokens.scope }}</label>
+              <select id="mcp-token-scope" v-model="tokenDraft.scope" class="access-input">
+                <option v-for="scope in SCOPE_OPTIONS" :key="scope" :value="scope">
+                  {{ scope.toUpperCase() }}
+                </option>
+              </select>
+            </div>
+            <button
+              type="submit"
+              class="access-btn w-full justify-center sm:w-auto"
+              :disabled="tokenCreating"
+            >
+              {{ tokenCreating ? t.access.tokens.creating : `+ ${t.access.tokens.create}` }}
+            </button>
+          </div>
+
+          <p
+            v-if="tokenFeedback"
+            role="status"
+            aria-live="polite"
+            class="mt-2 font-mono-tech text-[10px] leading-[1.4]"
+            :style="{
+              color: tokenFeedback.tone === 'ok' ? 'var(--status-healthy)' : 'var(--status-down)',
+            }"
+          >
+            {{ tokenFeedback.text }}
+          </p>
+
+          <div
+            v-if="revealedToken !== null"
+            class="mt-3 rounded-sm border border-[var(--brand-primary)] bg-[var(--bg-elevated)] px-2.5 py-2"
+          >
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0 flex-1">
+                <p class="access-label !mb-1">{{ t.access.tokens.revealTitle }}</p>
+                <div
+                  class="flex items-center gap-2 rounded-sm border border-[var(--border-strong)] bg-[var(--bg-panel)] px-2 py-1"
+                >
+                  <code
+                    class="min-w-0 flex-1 break-all font-mono-tech text-[11px] leading-[1.4] text-[var(--text-primary)]"
+                  >
+                    {{ revealedToken }}
+                  </code>
+                  <button
+                    type="button"
+                    class="access-copy shrink-0"
+                    :style="{
+                      borderColor: tokenCopied ? 'var(--brand-primary)' : undefined,
+                      color: tokenCopied ? 'var(--brand-primary)' : undefined,
+                    }"
+                    :aria-label="t.access.tokens.copyAria"
+                    :title="t.access.tokens.copyAria"
+                    @click="copyTokenToClipboard"
+                  >
+                    <svg
+                      v-if="!tokenCopied"
+                      width="12"
+                      height="12"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <rect x="9" y="9" width="11" height="11" rx="1.5" />
+                      <path d="M5 15V5a1 1 0 0 1 1-1h10" />
+                    </svg>
+                    <svg
+                      v-else
+                      width="12"
+                      height="12"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="m5 13 4 4L19 7" />
+                    </svg>
+                    <span>{{ tokenCopied ? t.access.tokens.copied : t.access.tokens.copy }}</span>
+                  </button>
+                </div>
+                <p
+                  class="mt-1 font-mono-tech text-[9px] uppercase leading-[1.5] tracking-[0.06em] text-[var(--status-degraded)]"
+                >
+                  {{ t.access.tokens.revealWarning }}
+                </p>
+              </div>
+              <button
+                type="button"
+                class="access-link shrink-0 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                @click="dismissRevealedToken"
+              >
+                {{ t.access.tokens.dismiss }}
+              </button>
+            </div>
+          </div>
+        </form>
+
+        <div class="min-h-0 flex-1 overflow-x-auto">
+          <p
+            v-if="tokensLoading && tokens.length === 0"
+            class="px-3 py-3 font-mono-tech text-[10px] text-[var(--text-muted)]"
+          >
+            {{ t.access.tokens.syncing }}
+          </p>
+          <p
+            v-else-if="tokensError !== null"
+            class="px-3 py-3 font-mono-tech text-[10px] leading-[1.5] text-[var(--status-down)]"
+          >
+            {{ tokensError.toUpperCase() }}
+          </p>
+          <p
+            v-else-if="tokens.length === 0"
+            class="px-3 py-3 font-mono-tech text-[10px] text-[var(--text-muted)]"
+          >
+            {{ t.access.tokens.empty }}
+          </p>
+
+          <table v-else class="w-full min-w-[760px] border-collapse text-left">
+            <thead>
+              <tr class="border-b border-[var(--border-subtle)]">
+                <th class="access-th">{{ t.access.tokens.columnName }}</th>
+                <th class="access-th w-[160px]">{{ t.access.tokens.columnPrefix }}</th>
+                <th class="access-th w-[96px]">{{ t.access.tokens.columnScope }}</th>
+                <th class="access-th w-[140px]">{{ t.access.tokens.columnCreatedBy }}</th>
+                <th class="access-th w-[148px]">{{ t.access.tokens.columnLastUsed }}</th>
+                <th class="access-th w-[96px]">{{ t.access.tokens.columnStatus }}</th>
+                <th class="access-th w-[88px]" aria-hidden="true"></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="token in tokens"
+                :key="token.id"
+                class="border-b border-[var(--border-subtle)] transition-colors duration-[120ms] ease-out last:border-b-0 hover:bg-[var(--bg-elevated)]"
+              >
+                <td class="max-w-[240px] truncate px-3 py-1.5" :title="token.name">
+                  <span
+                    class="font-mono-tech text-[11px]"
+                    :class="
+                      token.revokedAt === null
+                        ? 'text-[var(--text-primary)]'
+                        : 'text-[var(--text-muted)]'
+                    "
+                  >
+                    {{ token.name }}
+                  </span>
+                </td>
+                <td
+                  class="px-3 py-1.5 font-mono-tech text-[10px] text-[var(--text-secondary)]"
+                  :title="token.prefix"
+                >
+                  {{ maskTokenPrefix(token.prefix) }}
+                </td>
+                <td class="px-3 py-1.5">
+                  <span
+                    class="access-tag"
+                    :style="{ borderColor: scopeTone(token.scope), color: scopeTone(token.scope) }"
+                  >
+                    {{ token.scope.toUpperCase() }}
+                  </span>
+                </td>
+                <td
+                  class="max-w-[140px] truncate px-3 py-1.5 font-mono-tech text-[10px] text-[var(--text-secondary)]"
+                  :title="token.createdBy"
+                >
+                  {{ token.createdBy }}
+                </td>
+                <td
+                  class="whitespace-nowrap px-3 py-1.5 font-mono-tech text-[10px] tabular-nums text-[var(--text-secondary)]"
+                >
+                  {{
+                    token.lastUsedAt === null
+                      ? t.access.tokens.never
+                      : formatTimestamp(token.lastUsedAt)
+                  }}
+                </td>
+                <td class="px-3 py-1.5">
+                  <span
+                    class="access-tag"
+                    :style="{
+                      borderColor: statusTone(token.revokedAt),
+                      color: statusTone(token.revokedAt),
+                    }"
+                  >
+                    {{
+                      token.revokedAt === null ? t.access.tokens.active : t.access.tokens.revoked
+                    }}
+                  </span>
+                </td>
+                <td class="px-3 py-1.5 text-right">
+                  <button
+                    v-if="token.revokedAt === null"
+                    type="button"
+                    class="access-link text-[var(--text-muted)] hover:text-[var(--status-down)]"
+                    :disabled="revokingTokenId !== null"
+                    :aria-label="tr(`Revoke token ${token.name}`, `Revocar token ${token.name}`)"
+                    @click="revokeToken(token)"
+                  >
+                    {{
+                      revokingTokenId === token.id
+                        ? t.access.tokens.revoking
+                        : t.access.tokens.revoke
+                    }}
+                  </button>
+                  <span v-else class="font-mono-tech text-[9px] text-[var(--text-muted)]">—</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
     </div>
   </div>
 </template>
@@ -697,6 +1221,31 @@ onMounted(() => {
   text-transform: uppercase;
   letter-spacing: 0.06em;
   transition: color 120ms ease-out;
+}
+
+.access-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  border-radius: 2px;
+  border: 1px solid var(--border-subtle);
+  background-color: transparent;
+  padding: 0 6px;
+  font-family: 'IBM Plex Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition:
+    border-color 120ms ease-out,
+    color 120ms ease-out;
+}
+
+.access-copy:hover {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
 }
 
 .access-link:disabled {

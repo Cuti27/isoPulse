@@ -31,11 +31,15 @@ services:
       # Telemetry sources: optional 32+ char AES-256-GCM key for tokens stored
       # via /cms -> SOURCES (leave empty to use ${ENV_VAR} references instead)
       - ISOPULSE_SECRET_KEY=${ISOPULSE_SECRET_KEY:-}
-      # Allow active probes to reach private LAN/Tailscale addresses while
-      # still blocking cloud metadata endpoints such as 169.254.169.254
+      # Allow active probes to reach private LAN/VPN addresses while still
+      # blocking cloud metadata endpoints such as 169.254.169.254
       - ISOPULSE_ALLOW_PRIVATE_PROBES=${ISOPULSE_ALLOW_PRIVATE_PROBES:-true}
       # Optional comma-separated hostname/IP prefix allowlist (SSRF hardening)
       - ISOPULSE_PROBE_ALLOWLIST=${ISOPULSE_PROBE_ALLOWLIST:-}
+      # Opt-in MCP server for AI agents (disabled by default)
+      - ISOPULSE_MCP_ENABLED=${ISOPULSE_MCP_ENABLED:-false}
+      # Optional static ADMIN-scope Bearer token for headless MCP clients
+      - ISOPULSE_MCP_TOKEN=${ISOPULSE_MCP_TOKEN:-}
 
 networks:
   default:

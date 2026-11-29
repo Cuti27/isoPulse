@@ -36,6 +36,19 @@ export const auditLogs = sqliteTable('audit_logs', {
   createdAt: text('created_at').notNull(),
 });
 
+export const apiTokens = sqliteTable('api_tokens', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  prefix: text('prefix').notNull(),
+  tokenHash: text('token_hash').notNull().unique(),
+  scope: text('scope').notNull().$type<'read' | 'write' | 'admin'>(),
+  createdBy: text('created_by').notNull(),
+  lastUsedAt: text('last_used_at'),
+  expiresAt: text('expires_at'),
+  revokedAt: text('revoked_at'),
+  createdAt: text('created_at').notNull(),
+});
+
 export const telemetrySources = sqliteTable('telemetry_sources', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),
