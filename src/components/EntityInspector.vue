@@ -379,6 +379,7 @@ const metrics = computed<MetricCell[]>(() => {
 interface MetadataRow {
   key: string;
   value: string;
+  rawValue: string;
   sourceId: string;
   warn: boolean;
 }
@@ -387,11 +388,15 @@ function formatMetadataValue(
   key: string,
   raw: string | number,
 ): { display: string; warn: boolean } {
+  const normalized = key.toLowerCase();
   if (typeof raw !== 'number' || !Number.isFinite(raw)) {
-    return { display: String(raw), warn: false };
+    const str = String(raw);
+    if (normalized === 'image' && str.includes('@sha256:')) {
+      return { display: str.split('@sha256:')[0] ?? str, warn: false };
+    }
+    return { display: str, warn: false };
   }
 
-  const normalized = key.toLowerCase();
   if (normalized === 'tlsdaysleft') {
     const days = Math.round(raw);
     return { display: `${days} d`, warn: days < 14 };
@@ -416,6 +421,7 @@ const metadataRows = computed<MetadataRow[]>(() => {
     return {
       key,
       value: formatted.display,
+      rawValue: String(metric.value),
       sourceId: metric.sourceId,
       warn: formatted.warn,
     };
@@ -699,27 +705,30 @@ function handleClose(): void {
             >
               {{ copy.metadata }}
             </p>
-            <table class="w-full border-collapse">
+            <table class="w-full table-fixed border-collapse">
               <tbody>
                 <tr
                   v-for="row in metadataRows"
                   :key="row.key"
                   class="border-t border-[var(--border-subtle)]"
                 >
-                  <td class="px-3 py-1.5 align-top">
+                  <td class="w-[44%] px-3 py-1.5 align-top">
                     <p
-                      class="font-mono-tech text-[10px] leading-[1.4] text-[var(--text-secondary)]"
+                      class="truncate font-mono-tech text-[10px] leading-[1.4] text-[var(--text-secondary)]"
+                      :title="row.key"
                     >
                       {{ row.key }}
                     </p>
                     <p
-                      class="mt-0.5 font-mono-tech text-[10px] leading-[1.4] text-[var(--text-muted)]"
+                      class="mt-0.5 truncate font-mono-tech text-[10px] leading-[1.4] text-[var(--text-muted)]"
+                      :title="row.sourceId"
                     >
                       {{ row.sourceId }}
                     </p>
                   </td>
                   <td
-                    class="px-3 py-1.5 text-right align-top font-mono-tech text-[11px] leading-[1.4] tabular-nums"
+                    class="w-[56%] truncate px-3 py-1.5 text-right align-top font-mono-tech text-[11px] leading-[1.4] tabular-nums"
+                    :title="row.rawValue"
                     :class="
                       row.warn ? 'text-[var(--status-degraded)]' : 'text-[var(--text-primary)]'
                     "
