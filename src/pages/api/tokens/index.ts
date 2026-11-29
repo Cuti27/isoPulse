@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { recordAudit } from '../../../core/auth';
+import { isAuthEnabled, recordAudit } from '../../../core/auth';
 import {
   createApiToken,
   isApiTokenScope,
@@ -14,6 +14,25 @@ const JSON_HEADERS = {
   'Content-Type': 'application/json',
   'Cache-Control': 'no-store',
 };
+
+// Defense in depth: middleware already enforces admin, but never trust a direct
+// handler invocation with an anonymous or non-admin actor in protected mode.
+function adminGuard(locals: App.Locals): Response | null {
+  if (!isAuthEnabled()) return null;
+  if (!locals.user) {
+    return new Response(JSON.stringify({ error: 'Authentication required' }), {
+      status: 401,
+      headers: JSON_HEADERS,
+    });
+  }
+  if (locals.user.role !== 'admin') {
+    return new Response(JSON.stringify({ error: 'Admin role required' }), {
+      status: 403,
+      headers: JSON_HEADERS,
+    });
+  }
+  return null;
+}
 
 interface TokenCreateInput {
   name: string;
@@ -66,7 +85,10 @@ function parseTokenInput(raw: unknown): ParseResult<TokenCreateInput> {
   return { ok: true, value: { name, scope: raw.scope, expiresAt: expiresAt.value } };
 }
 
-export const GET: APIRoute = async () => {
+export const GET: APIRoute = async ({ locals }) => {
+  const denied = adminGuard(locals);
+  if (denied) return denied;
+
   try {
     const tokens = await listApiTokens();
     return new Response(JSON.stringify({ mcpEnabled: isMcpEnabled(), tokens }), {
@@ -80,6 +102,9 @@ export const GET: APIRoute = async () => {
 };
 
 export const POST: APIRoute = async ({ request, locals }) => {
+  const denied = adminGuard(locals);
+  if (denied) return denied;
+
   let raw: unknown;
   try {
     raw = await request.json();

@@ -5,6 +5,42 @@ const MIN_KEY_LENGTH = 16;
 const ENCRYPTED_PREFIX = 'enc:v1:';
 const ENV_PREFIX = 'env:';
 
+/**
+ * Environment variables that telemetry sources must never reference. They hold
+ * process control data or this deployment's own secrets, so exposing them to a
+ * connector would let a probe read the server's environment (SEC-04).
+ */
+const PROTECTED_ENV_PREFIXES = [
+  'ISOPULSE_',
+  'AWS_',
+  'GITHUB_',
+  'DATABASE_',
+  'NODE_',
+  'NPM_',
+  'PNPM_',
+] as const;
+
+const PROTECTED_ENV_NAMES: ReadonlySet<string> = new Set([
+  'PATH',
+  'HOME',
+  'USER',
+  'SHELL',
+  'PWD',
+  'SECRET_KEY',
+  'SESSION_SECRET',
+]);
+
+const PROTECTED_ENV_ERROR =
+  'Protected environment variable cannot be referenced by telemetry sources';
+
+/** True when `name` points at a process-control or instance-secret variable. */
+export function isProtectedEnvVar(name: string): boolean {
+  const normalized = name.trim().toUpperCase();
+  if (normalized.length === 0) return false;
+  if (PROTECTED_ENV_NAMES.has(normalized)) return true;
+  return PROTECTED_ENV_PREFIXES.some((prefix) => normalized.startsWith(prefix));
+}
+
 export type SecretMode = 'none' | 'env' | 'encrypted';
 
 export interface StoredSecretInspection {
@@ -74,8 +110,9 @@ export function sealSecret(input: string): string | null {
   const envMatch = ENV_REF_PATTERN.exec(trimmed);
   if (envMatch) {
     const name = envMatch[1];
-    if (name) return `${ENV_PREFIX}${name}`;
-    return null;
+    if (!name) return null;
+    if (isProtectedEnvVar(name)) throw new Error(PROTECTED_ENV_ERROR);
+    return `${ENV_PREFIX}${name}`;
   }
 
   if (!isEncryptionKeyConfigured()) {
@@ -96,6 +133,7 @@ export function resolveStoredSecret(stored: string | null): string | null {
   if (stored.startsWith(ENV_PREFIX)) {
     const name = stored.slice(ENV_PREFIX.length);
     if (name.length === 0) return null;
+    if (isProtectedEnvVar(name)) throw new Error(PROTECTED_ENV_ERROR);
     const value = process.env[name];
     return typeof value === 'string' && value.length > 0 ? value : null;
   }

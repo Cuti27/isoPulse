@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { createUser, listUsers, type UserRole } from '../../../core/auth';
+import { createUser, isAuthEnabled, listUsers, type UserRole } from '../../../core/auth';
 
 export const prerender = false;
 
@@ -12,7 +12,29 @@ function isUserRole(value: unknown): value is UserRole {
   return value === 'admin' || value === 'editor' || value === 'viewer';
 }
 
-export const GET: APIRoute = async () => {
+// Defense in depth: middleware already enforces admin, but never trust a direct
+// handler invocation with an anonymous or non-admin actor in protected mode.
+function adminGuard(locals: App.Locals): Response | null {
+  if (!isAuthEnabled()) return null;
+  if (!locals.user) {
+    return new Response(JSON.stringify({ error: 'Authentication required' }), {
+      status: 401,
+      headers: JSON_HEADERS,
+    });
+  }
+  if (locals.user.role !== 'admin') {
+    return new Response(JSON.stringify({ error: 'Admin role required' }), {
+      status: 403,
+      headers: JSON_HEADERS,
+    });
+  }
+  return null;
+}
+
+export const GET: APIRoute = async ({ locals }) => {
+  const denied = adminGuard(locals);
+  if (denied) return denied;
+
   try {
     const users = await listUsers();
     return new Response(JSON.stringify({ users }), { status: 200, headers: JSON_HEADERS });
@@ -23,6 +45,9 @@ export const GET: APIRoute = async () => {
 };
 
 export const POST: APIRoute = async ({ request, locals }) => {
+  const denied = adminGuard(locals);
+  if (denied) return denied;
+
   let raw: unknown;
   try {
     raw = await request.json();

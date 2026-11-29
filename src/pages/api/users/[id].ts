@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { deleteUserById } from '../../../core/auth';
+import { deleteUserById, isAuthEnabled } from '../../../core/auth';
 
 export const prerender = false;
 
@@ -9,6 +9,23 @@ const JSON_HEADERS = {
 };
 
 export const DELETE: APIRoute = async ({ params, locals }) => {
+  // Defense in depth: middleware already enforces admin, but never trust a direct
+  // handler invocation with an anonymous or non-admin actor in protected mode.
+  if (isAuthEnabled()) {
+    if (!locals.user) {
+      return new Response(JSON.stringify({ error: 'Authentication required' }), {
+        status: 401,
+        headers: JSON_HEADERS,
+      });
+    }
+    if (locals.user.role !== 'admin') {
+      return new Response(JSON.stringify({ error: 'Admin role required' }), {
+        status: 403,
+        headers: JSON_HEADERS,
+      });
+    }
+  }
+
   const id = params.id;
   if (!id) {
     return new Response(JSON.stringify({ error: 'User not found' }), {

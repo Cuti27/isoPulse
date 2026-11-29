@@ -9,7 +9,7 @@ import {
 import { promisify } from 'node:util';
 import type { AuthUser } from '../auth';
 import { getDb } from '../db';
-import { telemetrySources } from '../db/schema';
+import { auditLogs, cmsDocuments, telemetrySources } from '../db/schema';
 import { resolveStoredSecret, sealSecret } from '../telemetry/server/secrets';
 import { validateTargetUrl } from '../telemetry/server/ssrf';
 import type {
@@ -19,9 +19,10 @@ import type {
   TopologyNode,
   TopologySchema,
 } from '../telemetry/types';
-import { readCmsState, writeCmsState } from './store';
+import { readCmsState } from './store';
 import type { CategoryDimension, CmsCategory, CmsDocPage, CmsProject, CmsState } from './types';
 
+const DEFAULT_DOC_ID = 'default';
 const ENVELOPE_FORMAT = 'isopulse-encrypted-backup';
 const ENVELOPE_VERSION = 1;
 const PAYLOAD_FORMAT = 'isopulse-backup-payload';
@@ -647,12 +648,45 @@ async function prepareSources(sources: BackupSourceRecord[]): Promise<PreparedSo
   );
 }
 
-async function persistSources(sources: PreparedSource[]): Promise<void> {
+/**
+ * Writes the restored CMS document, telemetry sources and the audit entry in a
+ * single transaction. Either every row lands or nothing does, so a partial
+ * restore can never leave `cms_documents` and `telemetry_sources` inconsistent
+ * (AUD1-04).
+ */
+async function persistRestore(
+  cms: CmsState,
+  sources: PreparedSource[],
+  actor: AuthUser | null,
+): Promise<void> {
   const db = await getDb();
   const now = new Date().toISOString();
 
-  await Promise.all(
-    sources.map((source) => {
+  const next: CmsState = {
+    ...cms,
+    version: typeof cms.version === 'number' ? cms.version : 1,
+    updatedAt: now,
+    pages: Array.isArray(cms.pages) ? cms.pages : [],
+  };
+  const payloadJson = JSON.stringify(next);
+  const updatedBy = actor?.username ?? 'local';
+
+  await db.transaction(async (tx) => {
+    await tx
+      .insert(cmsDocuments)
+      .values({
+        id: DEFAULT_DOC_ID,
+        version: next.version,
+        payloadJson,
+        updatedAt: now,
+        updatedBy,
+      })
+      .onConflictDoUpdate({
+        target: cmsDocuments.id,
+        set: { version: next.version, payloadJson, updatedAt: now, updatedBy },
+      });
+
+    for (const source of sources) {
       const values = {
         id: source.id,
         name: source.name,
@@ -669,8 +703,10 @@ async function persistSources(sources: PreparedSource[]): Promise<void> {
       };
 
       // Preserve the original `src-...` id so every node telemetry binding keeps
-      // pointing at the very same source after a restore.
-      return db
+      // pointing at the very same source after a restore. Statements stay
+      // sequential: a single SQLite transaction handle is not safe to fan out.
+      // oxlint-disable-next-line no-await-in-loop
+      await tx
         .insert(telemetrySources)
         .values(values)
         .onConflictDoUpdate({
@@ -688,8 +724,16 @@ async function persistSources(sources: PreparedSource[]): Promise<void> {
             updatedAt: now,
           },
         });
-    }),
-  );
+    }
+
+    await tx.insert(auditLogs).values({
+      actorUserId: actor?.id ?? null,
+      actorUsername: updatedBy,
+      action: 'cms.save',
+      summary: `Saved topology (${next.topology.nodes.length} nodes, ${next.topology.edges.length} edges, ${next.projects.length} projects)`,
+      createdAt: now,
+    });
+  });
 }
 
 /**
@@ -779,8 +823,7 @@ export async function restoreEncryptedBackup(
 
   const preparedSources = await prepareSources(payload.sources);
 
-  await writeCmsState(payload.cms, actor);
-  await persistSources(preparedSources);
+  await persistRestore(payload.cms, preparedSources, actor);
 
   // The in-process telemetry poller keeps a short-TTL cache keyed by source id
   // and does not expose a reset helper; entries expire within pollIntervalSec

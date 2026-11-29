@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { recordAudit } from '../../../core/auth';
+import { isAuthEnabled, recordAudit } from '../../../core/auth';
 import {
   checkBackupImportRateLimit,
   clearBackupImportFailures,
@@ -36,9 +36,14 @@ export const POST: APIRoute = async ({ request, locals, clientAddress }) => {
   const user = locals.user;
 
   // Defense in depth: middleware already enforces admin, but never trust a
-  // direct handler invocation with an anonymous actor in protected mode.
-  if (locals.authEnabled && user === null) {
-    return errorResponse('Authentication required', 401);
+  // direct handler invocation with an anonymous or non-admin actor in protected mode.
+  if (isAuthEnabled()) {
+    if (!user) {
+      return errorResponse('Authentication required', 401);
+    }
+    if (user.role !== 'admin') {
+      return errorResponse('Admin role required', 403);
+    }
   }
 
   const rateKey = user ? `user:${user.id}` : `ip:${clientAddress || 'unknown'}`;

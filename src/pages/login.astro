@@ -1,6 +1,7 @@
 ---
 import Layout from '../layouts/Layout.astro';
 import ThemeToggle from '../components/ThemeToggle.vue';
+import { sanitizeNextPath } from '../core/auth';
 import { localizePath, LOCALE_OPTIONS, loginCopy, type Locale } from '../core/i18n';
 
 export const prerender = false;
@@ -8,10 +9,7 @@ export const prerender = false;
 const locale: Locale = Astro.locals.locale ?? 'en';
 const copy = loginCopy[locale];
 
-const rawNext = Astro.url.searchParams.get('next') ?? '/';
-const isSafeNext =
-  rawNext.startsWith('/') && !rawNext.startsWith('//') && !rawNext.startsWith('/\\');
-const next = isSafeNext ? rawNext : '/';
+const next = sanitizeNextPath(Astro.url.searchParams.get('next'), '/');
 
 if (Astro.locals.authEnabled && Astro.locals.user) {
   return Astro.redirect(next);

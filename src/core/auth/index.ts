@@ -30,6 +30,12 @@ export const SESSION_COOKIE_NAME = 'isopulse_session';
 const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7 days
 const LOGIN_WINDOW_MS = 1000 * 60 * 15; // 15 minutes
 const LOGIN_MAX_ATTEMPTS = 8;
+const LOGIN_MAX_TRACKED_KEYS = 1000;
+
+// Fixed scrypt hash used to burn the same CPU time for unknown usernames as for
+// wrong passwords, so login latency does not leak whether an account exists.
+const DUMMY_SCRYPT_HASH =
+  'scrypt$8fed0fe9eadc71684417aff5b80dc979$c54d23de5a3f228b6ca4799e86a3d516707d3cacc2d69208babb4d5c5f306ddca41017520aa9d8c04fc8ba77df4838eaa0fc9574cab633256da8e655c6090608';
 
 const loginAttempts = new Map<string, { count: number; resetAt: number }>();
 let bootstrapped = false;
@@ -118,8 +124,41 @@ export function isSameOriginRequest(request: Request): boolean {
   }
 }
 
+export function sanitizeNextPath(raw: string | null | undefined, fallback = '/'): string {
+  if (!raw) return fallback;
+  if (!raw.startsWith('/') || raw.startsWith('//')) return fallback;
+  if (raw.includes('\\')) return fallback;
+  // Intentionally reject raw ASCII control characters such as CR/LF and NUL.
+  // oxlint-disable-next-line no-control-regex
+  if (/[\x00-\x1f\x7f]/.test(raw)) return fallback;
+  try {
+    const parsed = new URL(raw, 'http://localhost');
+    if (parsed.origin !== 'http://localhost') return fallback;
+    if (!parsed.pathname.startsWith('/')) return fallback;
+    return raw;
+  } catch {
+    return fallback;
+  }
+}
+
+function pruneLoginAttempts(now: number): void {
+  for (const [key, entry] of loginAttempts) {
+    if (entry.resetAt <= now) loginAttempts.delete(key);
+  }
+  if (loginAttempts.size < LOGIN_MAX_TRACKED_KEYS) return;
+  // Still over capacity: evict the entries whose window expires soonest.
+  const overflow = loginAttempts.size - LOGIN_MAX_TRACKED_KEYS + 1;
+  const oldest = [...loginAttempts.entries()]
+    .toSorted((a, b) => a[1].resetAt - b[1].resetAt)
+    .slice(0, overflow);
+  for (const [key] of oldest) loginAttempts.delete(key);
+}
+
 export function checkLoginRateLimit(ip: string): { allowed: boolean; retryAfterSec: number } {
   const now = Date.now();
+  if (loginAttempts.size >= LOGIN_MAX_TRACKED_KEYS) {
+    pruneLoginAttempts(now);
+  }
   const entry = loginAttempts.get(ip);
   if (!entry || entry.resetAt <= now) {
     loginAttempts.set(ip, { count: 1, resetAt: now + LOGIN_WINDOW_MS });
@@ -205,7 +244,13 @@ export async function authenticateUser(
   const db = await getDb();
   const normalized = username.trim().toLowerCase();
   const [found] = await db.select().from(users).where(eq(users.username, normalized)).limit(1);
-  if (!found || !verifyPassword(password, found.passwordHash)) {
+  if (!found) {
+    // Spend the same scrypt work as a real verification so response timing does
+    // not reveal whether the username exists.
+    verifyPassword(password, DUMMY_SCRYPT_HASH);
+    return null;
+  }
+  if (!verifyPassword(password, found.passwordHash)) {
     return null;
   }
 
