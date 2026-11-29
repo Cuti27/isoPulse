@@ -25,6 +25,7 @@
   - **Portainer (Docker / Swarm):** read-only `X-API-Key` monitoring of Swarm service replicas (`2/2 healthy`, `1/2 degraded`, `0/2 down`) and containers.
   - **Secret Vault & Anti-SSRF:** store tokens as `${ENV_VAR}` references (zero secrets in SQLite) or AES-256-GCM encrypted with `ISOPULSE_SECRET_KEY`. Cloud metadata IPs (`169.254.169.254`, IMDSv6) are always blocked.
   - **Planned Roadmap:** Cloudflare (GraphQL Analytics & LB + graph `DERIVED` propagation), Zabbix 6/7 JSON-RPC, Sentry aggregated stats (0 PII), and Push Webhook (`POST /api/metrics/ingest`).
+- **AI Agent Integration (MCP Server):** opt-in Model Context Protocol endpoint at `POST /api/mcp` with scoped `READ` / `WRITE` / `ADMIN` Bearer tokens, CAD auto-layout on every node write, and `mcp:<tokenName>` Audit Log tracing.
 - **2D CAD Topology Editor & CMS (`/cms`):**
   - Interactive 2D canvas with grid, zoom/pan, multi-select (drag box or `Cmd/Ctrl+click`), copy/paste, batch color edit, resizable zones with inheritance, and PCB `CONNECT` mode.
   - 4-dimension categorization (`Environment`, `Provider`, `Service`, `General`), N:M project catalog, Markdown documentation editor, and **JSON Import / Export** (via the settings gear menu `⚙`; credentials and telemetry sources are never exported).
@@ -89,6 +90,31 @@ volumes:
 
 ---
 
+## AI Agent Integration (MCP Server)
+
+isoPulse ships an opt-in [Model Context Protocol](https://modelcontextprotocol.io) server for Antigravity, Claude Code, Cursor, and other MCP-compatible agents. It is disabled by default and only answers when explicitly enabled.
+
+1. Set `ISOPULSE_MCP_ENABLED=true` (optionally `ISOPULSE_MCP_TOKEN` for a static headless token; it carries `ADMIN` scope).
+2. Sign in as `admin`, open `/cms -> ACCESS`, and create a scoped Bearer token (`READ`, `WRITE`, or `ADMIN`). The `isp_live_...` value is shown once.
+3. Point your client at `https://your-domain/api/mcp`:
+
+```json
+{
+  "mcpServers": {
+    "isopulse": {
+      "url": "https://isopulse.example.com/api/mcp",
+      "headers": {
+        "Authorization": "Bearer isp_live_your_token_here"
+      }
+    }
+  }
+}
+```
+
+`READ` exposes `get_topology`, `get_live_metrics`, `search_docs`, and `list_sources`, plus the `isopulse://topology`, `isopulse://metrics`, and `isopulse://docs` resources. `WRITE` adds `upsert_zone`, `upsert_node`, `delete_node`, `connect_nodes`, `upsert_project`, `upsert_runbook`, and `bind_node_telemetry`; every node write runs through CAD auto-layout so nodes never overlap. `ADMIN` adds `test_source`. All mutations are traced in the Audit Log as `mcp:<tokenName>` and tokens can be revoked from `ACCESS` at any time.
+
+---
+
 ## Routes
 
 All user-facing routes are localized under `/en/...` and `/es/...` (unprefixed URLs redirect automatically based on `isopulse-lang` cookie or `Accept-Language`):
@@ -122,6 +148,8 @@ All user-facing routes are localized under `/en/...` and `/es/...` (unprefixed U
 | `ISOPULSE_ADMIN_PASSWORD`       | `admin1234`                        | Initial bootstrap admin password (**change in production**)                    |
 | `ISOPULSE_SECRET_KEY`           | _(empty)_                          | 32+ char key (`openssl rand -hex 32`) for AES-256-GCM secrets in `SOURCES`     |
 | `ISOPULSE_ALLOW_PRIVATE_PROBES` | `true`                             | Allow polling private RFC1918 LAN targets while always blocking cloud metadata |
+| `ISOPULSE_MCP_ENABLED`          | `false`                            | Expose the opt-in MCP server at `POST /api/mcp`                                |
+| `ISOPULSE_MCP_TOKEN`            | _(empty)_                          | Optional static Bearer token (`ADMIN` scope) for headless MCP clients          |
 
 ---
 
@@ -138,6 +166,8 @@ All user-facing routes are localized under `/en/...` and `/es/...` (unprefixed U
 | `/api/auth/me`          | `GET`            | Session state, RBAC permissions, and active `datasetMode` (`demo` \| `instance`) |
 | `/api/auth/logout`      | `POST`           | Destroy session and clear cookie                                                 |
 | `/api/audit`            | `GET`            | Audit Log entries (`admin`-only)                                                 |
+| `/api/mcp`              | `POST`           | MCP JSON-RPC endpoint (opt-in, scoped `READ` / `WRITE` / `ADMIN` Bearer tokens)  |
+| `/api/tokens`           | `GET` / `POST`   | List or create scoped MCP tokens (`admin`-only)                                  |
 
 ---
 

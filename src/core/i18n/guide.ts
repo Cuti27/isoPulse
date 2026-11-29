@@ -4,6 +4,17 @@ function byLocale<T>(en: T, es: T): Record<Locale, T> {
   return { en, es };
 }
 
+export const mcpClientConfig = `{
+  "mcpServers": {
+    "isopulse": {
+      "url": "https://isopulse.example.com/api/mcp",
+      "headers": {
+        "Authorization": "Bearer isp_live_your_token_here"
+      }
+    }
+  }
+}`;
+
 export const guideCopy = byLocale(
   {
     metaTitle: 'isoPulse Guide — Setup, Usability Manual & Telemetry Providers',
@@ -277,6 +288,14 @@ export const guideCopy = byLocale(
             'ISOPULSE_ALLOW_PRIVATE_PROBES=true',
             'Allow polling private RFC1918 LAN targets while always blocking cloud metadata IPs.',
           ],
+          [
+            'ISOPULSE_MCP_ENABLED=false',
+            'Expose the opt-in Model Context Protocol server at /api/mcp (disabled by default).',
+          ],
+          [
+            'ISOPULSE_MCP_TOKEN=',
+            'Optional static ADMIN-scope Bearer token for headless MCP clients; managed ACCESS tokens are recommended.',
+          ],
         ],
         apiTitle: 'REST ENDPOINTS',
         apiRows: [
@@ -289,7 +308,72 @@ export const guideCopy = byLocale(
           ],
           ['POST /api/sources/:id/test', 'Live provider connectivity test with SSRF protection.'],
           ['GET /api/auth/me', 'Active session state, RBAC permissions, and datasetMode.'],
+          [
+            'POST /api/mcp',
+            'Opt-in MCP endpoint (JSON-RPC over HTTP) authenticated with scoped Bearer tokens.',
+          ],
+          [
+            'GET / POST /api/tokens',
+            'List or create scoped MCP tokens from /cms -> ACCESS (admin-only).',
+          ],
         ],
+      },
+      mcp: {
+        num: '09',
+        id: 'mcp',
+        title: 'Connecting AI Agents via MCP (/api/mcp)',
+        lead: 'isoPulse ships an opt-in Model Context Protocol server so Antigravity, Claude Code, Cursor, and any MCP-compatible agent can read your topology, query live telemetry, and edit infrastructure maps with scoped Bearer tokens.',
+        enableTitle: 'OPT-IN & SCOPED TOKENS',
+        enableSteps: [
+          'Start isoPulse with ISOPULSE_MCP_ENABLED=true (disabled by default). Optionally set ISOPULSE_MCP_TOKEN to a static Bearer token for headless agents; leave it empty to rely only on managed tokens.',
+          'Sign in as admin, open /cms -> ACCESS, and create a Bearer token with the minimum scope the agent needs: READ, WRITE, or ADMIN. The isp_live_... value is shown once — store it in your MCP client secret store.',
+          'Point the client at https://your-domain/api/mcp with the Authorization: Bearer isp_live_... header. Tokens can be revoked from ACCESS at any time without restarting the container.',
+        ],
+        scopesTitle: 'TOKEN SCOPES & KEY TOOLS',
+        toolsLabel: 'KEY TOOLS',
+        resourcesLabel: 'RESOURCES',
+        scopes: [
+          {
+            name: 'READ',
+            summary:
+              'Read-only inspection of topology, live telemetry, runbooks, and telemetry providers.',
+            tools: ['get_topology', 'get_live_metrics', 'search_docs', 'list_sources'],
+            resources: ['isopulse://topology', 'isopulse://metrics', 'isopulse://docs'],
+          },
+          {
+            name: 'WRITE',
+            summary:
+              'Topology and documentation edits, including the CAD auto-layout pass on every node write.',
+            tools: [
+              'upsert_zone',
+              'upsert_node',
+              'delete_node',
+              'connect_nodes',
+              'upsert_project',
+              'upsert_runbook',
+              'bind_node_telemetry',
+            ],
+            resources: [],
+          },
+          {
+            name: 'ADMIN',
+            summary:
+              'Provider diagnostics only. ADMIN does not grant user or token management over MCP.',
+            tools: ['test_source'],
+            resources: [],
+          },
+        ],
+        layoutTitle: 'AUTO-LAYOUT CAD & NON-OVERLAPPING NODES',
+        layoutBody:
+          'Every MCP write that creates or moves a node runs through the same CAD layout pass as the 2D editor: nodes snap to the 0.5-unit grid and are pushed clear of existing nodes and zone borders, so agent-generated topologies never overlap. Links route as orthogonal PCB bus trunks automatically, and every coordinate remains editable later in /cms or with 3D DRAG LAYOUT.',
+        auditTitle: 'AUDIT LOG TRACING',
+        auditBody:
+          'Each MCP mutation is recorded in the Audit Log with the actor mcp:<tokenName> (for example mcp:cursor-laptop). Filter /cms -> ACCESS -> AUDIT LOG by that prefix to see which agent changed what, when, and which tool it invoked.',
+        clientTitle: 'CLIENT CONFIG — ANTIGRAVITY / CLAUDE CODE / CURSOR',
+        clientLabel: 'COPYABLE JSON — mcpServers',
+        clientNote:
+          'Replace isopulse.example.com with your ISOPULSE_SITE_URL and paste the isp_live_... token generated in ACCESS.',
+        tip: 'Keep ISOPULSE_MCP_ENABLED=false unless you actively use an agent. Issue one token per agent and per scope, and revoke tokens you no longer need.',
       },
     },
   },
@@ -571,6 +655,14 @@ export const guideCopy = byLocale(
             'ISOPULSE_ALLOW_PRIVATE_PROBES=true',
             'Permite sondear targets en redes privadas RFC1918 bloqueando siempre IPs de metadata cloud.',
           ],
+          [
+            'ISOPULSE_MCP_ENABLED=false',
+            'Expone el servidor Model Context Protocol opcional en /api/mcp (desactivado por defecto).',
+          ],
+          [
+            'ISOPULSE_MCP_TOKEN=',
+            'Token Bearer estático opcional con alcance ADMIN para clientes MCP headless; se recomiendan los tokens gestionados en ACCESO.',
+          ],
         ],
         apiTitle: 'ENDPOINTS REST',
         apiRows: [
@@ -586,7 +678,72 @@ export const guideCopy = byLocale(
           ],
           ['POST /api/sources/:id/test', 'Prueba de conectividad en vivo con protección SSRF.'],
           ['GET /api/auth/me', 'Estado de sesión, permisos RBAC y datasetMode activo.'],
+          [
+            'POST /api/mcp',
+            'Endpoint MCP opcional (JSON-RPC sobre HTTP) autenticado con tokens Bearer de alcance limitado.',
+          ],
+          [
+            'GET / POST /api/tokens',
+            'Lista o crea tokens MCP con alcance desde /cms -> ACCESO (solo admin).',
+          ],
         ],
+      },
+      mcp: {
+        num: '09',
+        id: 'mcp',
+        title: 'Conectar Agentes IA vía MCP (/api/mcp)',
+        lead: 'isoPulse incluye un servidor Model Context Protocol opcional para que Antigravity, Claude Code, Cursor y cualquier agente compatible MCP lean tu topología, consulten telemetría en vivo y editen mapas de infraestructura con tokens Bearer de alcance limitado.',
+        enableTitle: 'ACTIVACIÓN Y TOKENS CON ALCANCE',
+        enableSteps: [
+          'Arranca isoPulse con ISOPULSE_MCP_ENABLED=true (desactivado por defecto). Opcionalmente define ISOPULSE_MCP_TOKEN con un token Bearer estático para agentes headless; déjalo vacío si prefieres gestionar todos los tokens desde la interfaz.',
+          'Inicia sesión como admin, abre /cms -> ACCESO y crea un token Bearer con el alcance mínimo que necesite el agente: READ, WRITE o ADMIN. El valor isp_live_... se muestra una sola vez; guárdalo en el gestor de secretos de tu cliente MCP.',
+          'Configura el cliente contra https://tu-dominio/api/mcp con la cabecera Authorization: Bearer isp_live_.... Puedes revocar tokens desde ACCESO en cualquier momento sin reiniciar el contenedor.',
+        ],
+        scopesTitle: 'ALCANCES DE TOKEN Y HERRAMIENTAS CLAVE',
+        toolsLabel: 'HERRAMIENTAS CLAVE',
+        resourcesLabel: 'RECURSOS',
+        scopes: [
+          {
+            name: 'READ',
+            summary:
+              'Inspección de solo lectura de topología, telemetría en vivo, runbooks y proveedores de telemetría.',
+            tools: ['get_topology', 'get_live_metrics', 'search_docs', 'list_sources'],
+            resources: ['isopulse://topology', 'isopulse://metrics', 'isopulse://docs'],
+          },
+          {
+            name: 'WRITE',
+            summary:
+              'Edición de topología y documentación, incluido el auto-layout CAD en cada escritura de nodo.',
+            tools: [
+              'upsert_zone',
+              'upsert_node',
+              'delete_node',
+              'connect_nodes',
+              'upsert_project',
+              'upsert_runbook',
+              'bind_node_telemetry',
+            ],
+            resources: [],
+          },
+          {
+            name: 'ADMIN',
+            summary:
+              'Solo diagnóstico de proveedores. ADMIN no concede gestión de usuarios ni de tokens por MCP.',
+            tools: ['test_source'],
+            resources: [],
+          },
+        ],
+        layoutTitle: 'AUTO-LAYOUT CAD Y NODOS SIN SOLAPES',
+        layoutBody:
+          'Cada escritura MCP que crea o mueve un nodo pasa por el mismo motor de auto-layout CAD que el editor 2D: los nodos se ajustan a la rejilla de 0.5 unidades y se separan de los nodos y bordes de zona existentes, de modo que las topologías generadas por agentes nunca se solapan. Los enlaces se enrutan automáticamente como troncos ortogonales PCB y cada coordenada sigue siendo editable después en /cms o con ARRASTRAR en 3D.',
+        auditTitle: 'TRAZABILIDAD EN EL AUDIT LOG',
+        auditBody:
+          'Cada mutación MCP se registra en el Audit Log con el actor mcp:<nombreToken> (por ejemplo mcp:cursor-laptop). Filtra en /cms -> ACCESO -> AUDIT LOG por ese prefijo para ver qué agente cambió qué, cuándo y qué herramienta invocó.',
+        clientTitle: 'CONFIGURACIÓN DE CLIENTE — ANTIGRAVITY / CLAUDE CODE / CURSOR',
+        clientLabel: 'JSON COPIABLE — mcpServers',
+        clientNote:
+          'Sustituye isopulse.example.com por tu ISOPULSE_SITE_URL y pega el token isp_live_... generado en ACCESO.',
+        tip: 'Mantén ISOPULSE_MCP_ENABLED=false si no usas agentes de forma activa. Emite un token por agente y alcance, y revoca los que ya no necesites.',
       },
     },
   },

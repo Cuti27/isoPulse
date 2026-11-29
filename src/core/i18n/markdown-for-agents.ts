@@ -1,5 +1,5 @@
 import { landingCopy, localizePath, type Locale } from './index';
-import { guideCopy } from './guide';
+import { guideCopy, mcpClientConfig } from './guide';
 
 const SITE_URL = (process.env.ISOPULSE_SITE_URL || 'https://isopulse.cutillaslab.xyz').replace(
   /\/+$/,
@@ -126,7 +126,8 @@ export function renderLandingMarkdown(locale: Locale): string {
 
 export function renderGuideMarkdown(locale: Locale): string {
   const copy = guideCopy[locale];
-  const { solo, team, editor, organization, viewer, docs, providers, reference } = copy.sections;
+  const { solo, team, editor, organization, viewer, docs, providers, reference, mcp } =
+    copy.sections;
   const canonicalUrl = `${SITE_URL}${localizePath('/guide', locale)}`;
 
   const lines: string[] = [
@@ -263,6 +264,34 @@ export function renderGuideMarkdown(locale: Locale): string {
     `### ${reference.apiTitle}`,
     '',
     ...reference.apiRows.map(([endpoint, desc]) => `- \`${endpoint}\` — ${desc}`),
+    '',
+    `## ${mcp.num}. ${mcp.title}`,
+    '',
+    mcp.lead,
+    '',
+    `### ${mcp.enableTitle}`,
+    '',
+    ...mcp.enableSteps.map((step, i) => `${i + 1}. ${step}`),
+    '',
+    `### ${mcp.scopesTitle}`,
+    '',
+    ...mcp.scopes.flatMap((scope) => [
+      `- **${scope.name}:** ${scope.summary}`,
+      `  - ${mcp.toolsLabel}: ${scope.tools.map((tool) => `\`${tool}\``).join(', ')}`,
+      ...(scope.resources.length > 0
+        ? [`  - ${mcp.resourcesLabel}: ${scope.resources.join(', ')}`]
+        : []),
+    ]),
+    '',
+    '```json',
+    ...mcpClientConfig.split('\n'),
+    '```',
+    '',
+    `> **${mcp.layoutTitle}:** ${mcp.layoutBody}`,
+    '',
+    `> **${mcp.auditTitle}:** ${mcp.auditBody}`,
+    '',
+    `> ${mcp.tip}`,
     '',
   ];
 

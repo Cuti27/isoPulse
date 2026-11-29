@@ -130,6 +130,12 @@ export const onRequest = defineMiddleware(async (context, next) => {
     return render();
   }
 
+  // The MCP endpoint authenticates with an `Authorization: Bearer` API token and
+  // ignores browser sessions/cookies, so it bypasses session and CSRF checks.
+  if (pathname === '/api/mcp' && (method === 'GET' || method === 'POST')) {
+    return render();
+  }
+
   // CSRF check on mutating API calls
   if (
     pathname.startsWith('/api/') &&
@@ -142,9 +148,12 @@ export const onRequest = defineMiddleware(async (context, next) => {
     });
   }
 
-  // Admin-only endpoints: user management, audit logs, and telemetry source mutations
+  // Admin-only endpoints: user management, API token management, audit logs,
+  // and telemetry source mutations
   if (
     pathname.startsWith('/api/users') ||
+    pathname === '/api/tokens' ||
+    pathname.startsWith('/api/tokens/') ||
     pathname === '/api/audit' ||
     (pathname.startsWith('/api/sources') && method !== 'GET')
   ) {

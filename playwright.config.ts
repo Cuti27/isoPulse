@@ -36,6 +36,7 @@ export default defineConfig({
       ISOPULSE_PUBLIC_LANDING: 'true',
       ISOPULSE_AUTH_ENABLED: 'true',
       ISOPULSE_PUBLIC_READ: 'true',
+      ISOPULSE_MCP_ENABLED: 'true',
       ISOPULSE_ADMIN_USER: 'admin',
       ISOPULSE_ADMIN_PASSWORD: 'e2epassword123',
       ISOPULSE_SECRET_KEY: 'e2e-test-secret-key-at-least-32-chars!!',
