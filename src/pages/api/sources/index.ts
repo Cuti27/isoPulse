@@ -30,7 +30,13 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function isTelemetrySourceKind(value: unknown): value is TelemetrySourceKind {
-  return value === 'active_probe' || value === 'glances' || value === 'portainer';
+  return (
+    value === 'active_probe' ||
+    value === 'glances' ||
+    value === 'portainer' ||
+    value === 'cloudflare' ||
+    value === 'zabbix'
+  );
 }
 
 function parseConfig(value: unknown): Record<string, string | number | boolean> | null {
@@ -60,7 +66,10 @@ function parseSourceInput(raw: unknown): ParseResult<SourceWriteInput> {
   }
 
   if (!isTelemetrySourceKind(raw.kind)) {
-    return { ok: false, error: 'Kind must be active_probe, glances, or portainer' };
+    return {
+      ok: false,
+      error: 'Kind must be active_probe, glances, portainer, cloudflare, or zabbix',
+    };
   }
 
   const input: SourceWriteInput = { name, kind: raw.kind };

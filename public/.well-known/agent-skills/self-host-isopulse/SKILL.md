@@ -1,6 +1,6 @@
 ---
 name: self-host-isopulse
-description: Deploy and configure isoPulse (self-hosted 3D isometric network topology viewer, live telemetry aggregator, 2D CAD editor, and Markdown runbooks) with Docker, Docker Swarm / Portainer, RBAC, and real telemetry providers (Active Probe, Glances, Portainer).
+description: Deploy and configure isoPulse (self-hosted 3D isometric network topology viewer, live telemetry aggregator, 2D CAD editor, and Markdown runbooks) with Docker, Docker Swarm / Portainer, RBAC, and real telemetry providers (Active Probe, Glances, Portainer, Cloudflare, Zabbix).
 ---
 
 # Self-Host isoPulse
@@ -80,7 +80,9 @@ Set `ISOPULSE_PUBLIC_LANDING=true` and `ISOPULSE_PUBLIC_READ=true` alongside `IS
    - **Active Probe:** HTTP(S) URL (`https://api.example.com/health`) or TCP target (`tcp://10.0.0.15:5432`) for latency, status, and TLS expiry days.
    - **Glances:** Base URL (`http://10.0.0.20:61208`, auto-detects `/api/4` and `/api/3`) for real CPU, RAM, disk, network I/O, and Docker containers.
    - **Portainer:** Base URL (`https://portainer.internal:9443`) + read-only `X-API-Key` (pass `${PORTAINER_API_KEY}` for zero secrets in SQLite, or store AES-256-GCM encrypted).
-3. Click **TEST** to verify reachability, then bind nodes in **TOPOLOGY 2D -> Inspector -> TELEMETRY** and click **SAVE**.
+   - **Cloudflare:** API token (`${CLOUDFLARE_API_TOKEN}`) with Analytics:Read and optional Load Balancing:Read for aggregated edge RPS, Cache HIT %, 4xx/5xx rates, and LB pool health; traffic propagates downstream as `DERIVED` graph flow with zero IP/PII logs.
+   - **Zabbix:** Base URL (`https://zabbix.internal/api_jsonrpc.php`) + API token (`${ZABBIX_API_TOKEN}`); auto-detects Zabbix 7 Bearer vs Zabbix 6 auth and reflects CPU/RAM/network metrics plus High/Disaster triggers.
+3. Click **TEST** to verify reachability. Use **DISCOVER** in the 2D editor to list bindable hosts, containers, or endpoints for a provider, then bind nodes in **TOPOLOGY 2D -> Inspector -> TELEMETRY** and click **SAVE**.
 
 ## 4. Optional MCP Server for AI Agents
 

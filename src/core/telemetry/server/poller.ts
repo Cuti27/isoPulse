@@ -1,18 +1,17 @@
 import { isIP } from 'node:net';
-import type {
-  EdgeMetricUpdate,
-  NodeMetricUpdate,
-  NodeProbeBinding,
-  NodeStatus,
-  TelemetryBatch,
-  TopologySchema,
-} from '../types';
+import type { NodeMetricUpdate, NodeProbeBinding, TelemetryBatch, TopologySchema } from '../types';
+import { propagateGraphTelemetry } from '../propagator';
 import {
   MAX_CONCURRENCY,
   probeNodeTarget,
   runActiveProbe,
   type ActiveProbeTarget,
 } from './connectors/active-probe';
+import {
+  collectCloudflareMetrics,
+  testCloudflareSource,
+  type CloudflareNodeBinding,
+} from './connectors/cloudflare';
 import {
   collectGlancesMetrics,
   testGlancesSource,
@@ -23,6 +22,11 @@ import {
   testPortainerSource,
   type PortainerNodeBinding,
 } from './connectors/portainer';
+import {
+  collectZabbixMetrics,
+  testZabbixSource,
+  type ZabbixNodeBinding,
+} from './connectors/zabbix';
 import {
   getEnabledRawSources,
   getRawTelemetrySourceById,
@@ -35,8 +39,16 @@ import {
 const NODE_PROBE_TTL_MS = 15_000;
 const IDLE_PAUSE_MS = 120_000;
 const FALLBACK_PROBE_SOURCE_ID = 'active-probe';
-const HEARTBEAT_SOURCE_ID = 'topology-heartbeat';
 const MIN_SOURCE_TTL_MS = 5000;
+/** Cloudflare GraphQL analytics are rate limited; never poll faster than this. */
+const CLOUDFLARE_MIN_TTL_MS = 45_000;
+
+interface SourceBindings {
+  glances: GlancesNodeBinding[];
+  portainer: PortainerNodeBinding[];
+  cloudflare: CloudflareNodeBinding[];
+  zabbix: ZabbixNodeBinding[];
+}
 
 interface SourceCacheEntry {
   fetchedAt: number;
@@ -82,17 +94,22 @@ async function safeRecordStatus(
 
 async function fetchSourceEntry(
   source: RawTelemetrySource,
-  glancesBindings: GlancesNodeBinding[],
-  portainerBindings: PortainerNodeBinding[],
+  bindings: SourceBindings,
 ): Promise<SourceCacheEntry> {
-  const ttlMs = Math.max(source.pollIntervalSec * 1000, MIN_SOURCE_TTL_MS);
+  const baseTtlMs = Math.max(source.pollIntervalSec * 1000, MIN_SOURCE_TTL_MS);
+  const ttlMs =
+    source.kind === 'cloudflare' ? Math.max(baseTtlMs, CLOUDFLARE_MIN_TTL_MS) : baseTtlMs;
 
   try {
     let data: NodeMetricUpdate[] = [];
-    if (source.kind === 'glances' && glancesBindings.length > 0) {
-      data = await collectGlancesMetrics(source, glancesBindings);
-    } else if (source.kind === 'portainer' && portainerBindings.length > 0) {
-      data = await collectPortainerMetrics(source, portainerBindings);
+    if (source.kind === 'glances' && bindings.glances.length > 0) {
+      data = await collectGlancesMetrics(source, bindings.glances);
+    } else if (source.kind === 'portainer' && bindings.portainer.length > 0) {
+      data = await collectPortainerMetrics(source, bindings.portainer);
+    } else if (source.kind === 'cloudflare' && bindings.cloudflare.length > 0) {
+      data = await collectCloudflareMetrics(source, bindings.cloudflare);
+    } else if (source.kind === 'zabbix' && bindings.zabbix.length > 0) {
+      data = await collectZabbixMetrics(source, bindings.zabbix);
     }
 
     const entry: SourceCacheEntry = {
@@ -120,8 +137,7 @@ async function fetchSourceEntry(
 
 function loadSource(
   source: RawTelemetrySource,
-  glancesBindings: GlancesNodeBinding[],
-  portainerBindings: PortainerNodeBinding[],
+  bindings: SourceBindings,
 ): Promise<SourceCacheEntry> {
   const cached = sourceCache.get(source.id);
   if (cached && Date.now() - cached.fetchedAt < cached.ttlMs) {
@@ -131,7 +147,7 @@ function loadSource(
   const existing = sourceInFlight.get(source.id);
   if (existing) return existing;
 
-  const promise = fetchSourceEntry(source, glancesBindings, portainerBindings).finally(() => {
+  const promise = fetchSourceEntry(source, bindings).finally(() => {
     sourceInFlight.delete(source.id);
   });
   sourceInFlight.set(source.id, promise);
@@ -282,34 +298,6 @@ function mergeNodeUpdate(
   });
 }
 
-function buildHeartbeatEdges(
-  topology: TopologySchema,
-  statuses: Map<string, NodeStatus>,
-  timestamp: number,
-): EdgeMetricUpdate[] {
-  const edges: EdgeMetricUpdate[] = [];
-
-  for (const edge of topology.edges) {
-    const from = statuses.get(edge.from);
-    const to = statuses.get(edge.to);
-    if (!from || !to) continue;
-
-    let errorRate = 0;
-    if (from === 'down' || to === 'down') errorRate = 1;
-    else if (from === 'degraded' || to === 'degraded') errorRate = 0.35;
-
-    edges.push({
-      edgeId: edge.id,
-      errorRate,
-      sourceId: HEARTBEAT_SOURCE_ID,
-      origin: 'heartbeat',
-      timestamp,
-    });
-  }
-
-  return edges;
-}
-
 /**
  * Returns one live batch for the viewer. All work is lazy: a source is only
  * polled when its TTL expired, concurrent callers share a single in-flight
@@ -325,6 +313,8 @@ export async function collectLiveTelemetryBatch(topology: TopologySchema): Promi
 
   const glancesBindings = new Map<string, GlancesNodeBinding[]>();
   const portainerBindings = new Map<string, PortainerNodeBinding[]>();
+  const cloudflareBindings = new Map<string, CloudflareNodeBinding[]>();
+  const zabbixBindings = new Map<string, ZabbixNodeBinding[]>();
   const explicitProbes: ActiveProbeTarget[] = [];
   const autoProbeTargets: ActiveProbeTarget[] = [];
 
@@ -355,6 +345,26 @@ export async function collectLiveTelemetryBatch(topology: TopologySchema): Promi
       portainerBindings.set(portainerBinding.sourceId, list);
     }
 
+    const cloudflareBinding = binding?.cloudflare;
+    if (cloudflareBinding && sourcesById.has(cloudflareBinding.sourceId)) {
+      const list = cloudflareBindings.get(cloudflareBinding.sourceId) ?? [];
+      const entry: CloudflareNodeBinding = { nodeId: node.id };
+      if (cloudflareBinding.zoneTag) entry.zoneTag = cloudflareBinding.zoneTag;
+      if (cloudflareBinding.hostname) entry.hostname = cloudflareBinding.hostname;
+      if (cloudflareBinding.lbPoolId) entry.lbPoolId = cloudflareBinding.lbPoolId;
+      list.push(entry);
+      cloudflareBindings.set(cloudflareBinding.sourceId, list);
+    }
+
+    const zabbixBinding = binding?.zabbix;
+    if (zabbixBinding && sourcesById.has(zabbixBinding.sourceId)) {
+      const list = zabbixBindings.get(zabbixBinding.sourceId) ?? [];
+      const entry: ZabbixNodeBinding = { nodeId: node.id, hostId: zabbixBinding.hostId };
+      if (zabbixBinding.itemMap) entry.itemMap = { ...zabbixBinding.itemMap };
+      list.push(entry);
+      zabbixBindings.set(zabbixBinding.sourceId, list);
+    }
+
     if (binding?.probe) {
       explicitProbes.push({ nodeId: node.id, probe: binding.probe });
     } else if (autoProbeSource !== null) {
@@ -365,15 +375,18 @@ export async function collectLiveTelemetryBatch(topology: TopologySchema): Promi
 
   const sourceEntries = await Promise.all(
     sources.map(async (source) => {
-      const gBindings = glancesBindings.get(source.id) ?? [];
-      const pBindings = portainerBindings.get(source.id) ?? [];
-      if (source.kind === 'glances' && gBindings.length > 0) {
-        return loadSource(source, gBindings, []);
-      }
-      if (source.kind === 'portainer' && pBindings.length > 0) {
-        return loadSource(source, [], pBindings);
-      }
-      return null;
+      const bindings: SourceBindings = {
+        glances: glancesBindings.get(source.id) ?? [],
+        portainer: portainerBindings.get(source.id) ?? [],
+        cloudflare: cloudflareBindings.get(source.id) ?? [],
+        zabbix: zabbixBindings.get(source.id) ?? [],
+      };
+      const active =
+        (source.kind === 'glances' && bindings.glances.length > 0) ||
+        (source.kind === 'portainer' && bindings.portainer.length > 0) ||
+        (source.kind === 'cloudflare' && bindings.cloudflare.length > 0) ||
+        (source.kind === 'zabbix' && bindings.zabbix.length > 0);
+      return active ? loadSource(source, bindings) : null;
     }),
   );
 
@@ -396,16 +409,13 @@ export async function collectLiveTelemetryBatch(topology: TopologySchema): Promi
   }
 
   const nodes = Array.from(updatesByNode.values());
-  const statuses = new Map<string, NodeStatus>();
-  for (const update of nodes) {
-    if (update.status) statuses.set(update.nodeId, update.status);
-  }
+  const generatedAt = Date.now();
 
   return {
     nodes,
-    edges: buildHeartbeatEdges(topology, statuses, Date.now()),
+    edges: propagateGraphTelemetry(topology, nodes, generatedAt),
     mode: 'live',
-    generatedAt: Date.now(),
+    generatedAt,
   };
 }
 
@@ -445,6 +455,10 @@ export async function testTelemetrySourceById(id: string): Promise<SourceTestRes
     result = await testGlancesSource(source);
   } else if (source.kind === 'portainer') {
     result = await testPortainerSource(source);
+  } else if (source.kind === 'cloudflare') {
+    result = await testCloudflareSource(source);
+  } else if (source.kind === 'zabbix') {
+    result = await testZabbixSource(source);
   } else {
     result = await testActiveProbeSource(source);
   }

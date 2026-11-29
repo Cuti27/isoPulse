@@ -4,7 +4,12 @@ export type MetricOrigin = 'measured' | 'derived' | 'heartbeat' | 'simulated';
 
 export type TelemetryMode = 'live' | 'simulate';
 
-export type TelemetrySourceKind = 'active_probe' | 'glances' | 'portainer';
+export type TelemetrySourceKind =
+  | 'active_probe'
+  | 'glances'
+  | 'portainer'
+  | 'cloudflare'
+  | 'zabbix';
 
 export interface NodeProbeBinding {
   /** HTTP(S) URL (https://api.example.com/health) or TCP target (tcp://10.0.0.5:5432) */
@@ -27,10 +32,35 @@ export interface NodePortainerBinding {
   serviceName: string;
 }
 
+export interface NodeCloudflareBinding {
+  sourceId: string;
+  /** Cloudflare zone tag; defaults to the source's config.zoneTag when omitted */
+  zoneTag?: string;
+  /** Filter the zone analytics to a single hostname */
+  hostname?: string;
+  /** Load-balancer pool id whose pool health should drive edge traffic */
+  lbPoolId?: string;
+}
+
+export interface NodeZabbixBinding {
+  sourceId: string;
+  /** Zabbix host id (not the visible host name) */
+  hostId: string;
+  /** Optional per-metric Zabbix item keys; connector defaults are used when omitted */
+  itemMap?: {
+    cpuKey?: string;
+    memKey?: string;
+    netInKey?: string;
+    netOutKey?: string;
+  };
+}
+
 export interface NodeTelemetryBinding {
   probe?: NodeProbeBinding;
   glances?: NodeGlancesBinding;
   portainer?: NodePortainerBinding;
+  cloudflare?: NodeCloudflareBinding;
+  zabbix?: NodeZabbixBinding;
 }
 
 export interface TelemetrySourceSummary {
@@ -119,6 +149,10 @@ export interface NodeMetricUpdate {
   status?: NodeStatus;
   cpu?: number;
   latencyMs?: number;
+  /** Requests per second observed for this node (e.g. Cloudflare zone traffic) */
+  rps?: number;
+  /** Fraction (0..1) of failed requests observed for this node */
+  errorRate?: number;
   metadata?: Record<string, string | number>;
   sourceId: string;
   origin?: MetricOrigin;

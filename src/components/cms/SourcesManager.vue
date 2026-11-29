@@ -22,6 +22,8 @@ interface SourceDraft {
   baseUrl: string;
   username: string;
   endpointId: string;
+  zoneTag: string;
+  accountId: string;
   autoProbeNodes: boolean;
 }
 
@@ -38,6 +40,8 @@ const SOURCE_KINDS: Array<{ value: TelemetrySourceKind; label: string }> = [
   { value: 'glances', label: 'GLANCES' },
   { value: 'portainer', label: 'PORTAINER' },
   { value: 'active_probe', label: 'ACTIVE PROBE' },
+  { value: 'cloudflare', label: t.sources.kindCloudflare },
+  { value: 'zabbix', label: t.sources.kindZabbix },
 ];
 
 const sources = ref<TelemetrySourcePublic[]>([]);
@@ -64,6 +68,8 @@ function emptyDraft(): SourceDraft {
     baseUrl: '',
     username: '',
     endpointId: '',
+    zoneTag: '',
+    accountId: '',
     autoProbeNodes: false,
   };
 }
@@ -87,10 +93,20 @@ const secretPlaceholder = computed(() => {
   }
   return draft.value.kind === 'portainer'
     ? tr('${PORTAINER_API_KEY} or API token', '${PORTAINER_API_KEY} o token de API')
-    : tr(
-        '${GLANCES_PASSWORD} or password (optional)',
-        '${GLANCES_PASSWORD} o contraseña (opcional)',
-      );
+    : draft.value.kind === 'cloudflare'
+      ? tr('${CLOUDFLARE_API_TOKEN} or API token', '${CLOUDFLARE_API_TOKEN} o token de API')
+      : draft.value.kind === 'zabbix'
+        ? tr('${ZABBIX_API_TOKEN} or API token', '${ZABBIX_API_TOKEN} o token de API')
+        : tr(
+            '${GLANCES_PASSWORD} or password (optional)',
+            '${GLANCES_PASSWORD} o contraseña (opcional)',
+          );
+});
+
+const secretFieldLabel = computed(() => {
+  if (draft.value.kind === 'cloudflare') return t.sources.cloudflare.token;
+  if (draft.value.kind === 'zabbix') return t.sources.zabbix.token;
+  return t.sources.secret;
 });
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -98,7 +114,13 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function isSourceKind(value: unknown): value is TelemetrySourceKind {
-  return value === 'glances' || value === 'portainer' || value === 'active_probe';
+  return (
+    value === 'glances' ||
+    value === 'portainer' ||
+    value === 'active_probe' ||
+    value === 'cloudflare' ||
+    value === 'zabbix'
+  );
 }
 
 function readString(value: unknown): string {
@@ -199,6 +221,12 @@ function kindLabel(kind: TelemetrySourceKind): string {
   return kind === 'active_probe' ? 'ACTIVE PROBE' : kind.toUpperCase();
 }
 
+function kindTone(kind: TelemetrySourceKind): string {
+  if (kind === 'cloudflare') return 'var(--brand-primary)';
+  if (kind === 'zabbix') return 'var(--status-degraded)';
+  return 'var(--text-secondary)';
+}
+
 function secretLabel(source: TelemetrySourcePublic): string {
   if (source.secretMode === 'env') {
     return source.secretEnvRef !== null ? `ENV: ${source.secretEnvRef}` : tr('ENV REF', 'REF ENV');
@@ -233,6 +261,16 @@ function configSummary(source: TelemetrySourcePublic): string {
       ? tr('AUTO-PROBE NODES: ON', 'SONDEO AUTOMÁTICO: SÍ')
       : tr('AUTO-PROBE NODES: OFF', 'SONDEO AUTOMÁTICO: NO');
   }
+  if (source.kind === 'cloudflare') {
+    const zoneTag = readConfigString(source.config, 'zoneTag');
+    const accountId = readConfigString(source.config, 'accountId');
+    const zone = zoneTag.length > 0 ? `ZONE ${zoneTag}` : tr('ZONE —', 'ZONA —');
+    return accountId.length > 0 ? `${zone} // ACCOUNT ${accountId}` : zone;
+  }
+  if (source.kind === 'zabbix') {
+    const baseUrl = readConfigString(source.config, 'baseUrl');
+    return `${baseUrl} // JSON-RPC`;
+  }
   const baseUrl = readConfigString(source.config, 'baseUrl');
   if (source.kind === 'glances') {
     const username = readConfigString(source.config, 'username');
@@ -253,11 +291,20 @@ function buildConfig(source: SourceDraft): SourceConfig {
   if (source.kind === 'active_probe') {
     return { autoProbeHostnames: source.autoProbeNodes };
   }
+  if (source.kind === 'cloudflare') {
+    const config: SourceConfig = { zoneTag: source.zoneTag.trim() };
+    const accountId = source.accountId.trim();
+    if (accountId.length > 0) config.accountId = accountId;
+    return config;
+  }
   if (source.kind === 'glances') {
     const config: SourceConfig = { baseUrl: source.baseUrl.trim() };
     const username = source.username.trim();
     if (username.length > 0) config.username = username;
     return config;
+  }
+  if (source.kind === 'zabbix') {
+    return { baseUrl: source.baseUrl.trim() };
   }
   const config: SourceConfig = { baseUrl: source.baseUrl.trim() };
   const endpointId = source.endpointId.trim();
@@ -365,6 +412,8 @@ function startEdit(source: TelemetrySourcePublic): void {
     baseUrl: readConfigString(source.config, 'baseUrl'),
     username: readConfigString(source.config, 'username'),
     endpointId: readConfigString(source.config, 'endpointId'),
+    zoneTag: readConfigString(source.config, 'zoneTag'),
+    accountId: readConfigString(source.config, 'accountId'),
     autoProbeNodes:
       readConfigBoolean(source.config, 'autoProbeHostnames') ||
       readConfigBoolean(source.config, 'autoProbeNodes') ||
@@ -398,6 +447,7 @@ function onKindChange(): void {
   secretInput.value = '';
   const source = editingSource.value;
   clearSecret.value = source?.hasSecret === true && source.kind !== draft.value.kind;
+  if (draft.value.kind === 'cloudflare') draft.value.pollIntervalSec = 60;
 }
 
 function onAutoProbeChange(event: Event): void {
@@ -422,7 +472,7 @@ async function saveSource(): Promise<void> {
   }
 
   const kind = draft.value.kind;
-  if (kind !== 'active_probe') {
+  if (kind === 'glances' || kind === 'portainer' || kind === 'zabbix') {
     const baseUrl = draft.value.baseUrl.trim();
     if (!/^https?:\/\/\S+$/i.test(baseUrl)) {
       feedback.value = {
@@ -434,6 +484,13 @@ async function saveSource(): Promise<void> {
       };
       return;
     }
+  }
+  if (kind === 'cloudflare' && draft.value.zoneTag.trim().length === 0) {
+    feedback.value = {
+      tone: 'error',
+      text: tr('ZONE ID IS REQUIRED FOR CLOUDFLARE', 'EL ZONE ID ES OBLIGATORIO PARA CLOUDFLARE'),
+    };
+    return;
   }
 
   const secret = secretInput.value.trim();
@@ -450,13 +507,25 @@ async function saveSource(): Promise<void> {
   const editingHasSecret = editingSource.value?.hasSecret === true;
   const keepsExistingSecret =
     editingId.value !== null && editingHasSecret && secret.length === 0 && !clearSecret.value;
-  if (kind === 'portainer' && secret.length === 0 && !keepsExistingSecret) {
+  const secretRequired = kind === 'portainer' || kind === 'cloudflare' || kind === 'zabbix';
+  if (secretRequired && secret.length === 0 && !keepsExistingSecret) {
     feedback.value = {
       tone: 'error',
-      text: tr(
-        'PORTAINER REQUIRES AN API KEY OR ${ENV_VAR}',
-        'PORTAINER REQUIERE UNA API KEY O ${ENV_VAR}',
-      ),
+      text:
+        kind === 'cloudflare'
+          ? tr(
+              'CLOUDFLARE REQUIRES AN API TOKEN OR ${ENV_VAR}',
+              'CLOUDFLARE REQUIERE UN TOKEN DE API O ${ENV_VAR}',
+            )
+          : kind === 'zabbix'
+            ? tr(
+                'ZABBIX REQUIRES AN API TOKEN OR ${ENV_VAR}',
+                'ZABBIX REQUIERE UN TOKEN DE API O ${ENV_VAR}',
+              )
+            : tr(
+                'PORTAINER REQUIRES AN API KEY OR ${ENV_VAR}',
+                'PORTAINER REQUIERE UNA API KEY O ${ENV_VAR}',
+              ),
     };
     return;
   }
@@ -781,7 +850,73 @@ onMounted(() => {
             </span>
           </label>
 
-          <template v-if="draft.kind !== 'active_probe'">
+          <template v-if="draft.kind === 'cloudflare'">
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="source-label" for="source-zone-tag">
+                  {{ t.sources.cloudflare.zoneTag }}
+                </label>
+                <input
+                  id="source-zone-tag"
+                  v-model="draft.zoneTag"
+                  type="text"
+                  class="source-input tabular-nums"
+                  placeholder="023e105f4ecef8ad9ca31a8372d0c353"
+                  autocomplete="off"
+                  spellcheck="false"
+                />
+              </div>
+              <div>
+                <label class="source-label" for="source-account-id">
+                  {{ t.sources.cloudflare.accountId }}
+                </label>
+                <input
+                  id="source-account-id"
+                  v-model="draft.accountId"
+                  type="text"
+                  class="source-input tabular-nums"
+                  placeholder="01a7362d577a6c3019a474fd6f485823"
+                  autocomplete="off"
+                  spellcheck="false"
+                />
+              </div>
+            </div>
+            <p class="source-hint">
+              {{
+                tr(
+                  'Zone analytics use the Cloudflare GraphQL API. Account ID is only needed to read LB pool health.',
+                  'Las analíticas de zona usan la API GraphQL de Cloudflare. El Account ID solo es necesario para leer la salud de los pools LB.',
+                )
+              }}
+            </p>
+          </template>
+
+          <template v-else-if="draft.kind === 'zabbix'">
+            <div>
+              <label class="source-label" for="source-base-url">
+                {{ t.sources.zabbix.baseUrl }}
+              </label>
+              <input
+                id="source-base-url"
+                v-model="draft.baseUrl"
+                type="text"
+                class="source-input tabular-nums"
+                placeholder="https://zabbix.internal"
+                autocomplete="off"
+                spellcheck="false"
+              />
+            </div>
+            <p class="source-hint">
+              {{
+                tr(
+                  'isoPulse calls /api_jsonrpc.php and detects Zabbix 7 Bearer tokens versus Zabbix 6 auth automatically.',
+                  'isoPulse llama a /api_jsonrpc.php y detecta automáticamente los tokens Bearer de Zabbix 7 frente a la autenticación de Zabbix 6.',
+                )
+              }}
+            </p>
+          </template>
+
+          <template v-else-if="draft.kind === 'glances' || draft.kind === 'portainer'">
             <div>
               <label class="source-label" for="source-base-url">{{ t.sources.baseUrl }}</label>
               <input
@@ -824,10 +959,32 @@ onMounted(() => {
                 spellcheck="false"
               />
             </div>
+          </template>
 
+          <template v-else>
+            <label class="flex items-center gap-2">
+              <input
+                type="checkbox"
+                class="source-checkbox"
+                :checked="draft.autoProbeNodes"
+                @change="onAutoProbeChange"
+              />
+              <span class="source-label mb-0">{{ t.sources.autoProbe }}</span>
+            </label>
+            <p class="source-hint">
+              {{
+                tr(
+                  'Explicit node probe bindings always run. Auto-probe only fills the gap for nodes with a hostname or IP and no explicit probe URL.',
+                  'Los vínculos de sondeo explícitos siempre se ejecutan. El sondeo automático solo cubre nodos con hostname o IP y sin URL de sondeo explícita.',
+                )
+              }}
+            </p>
+          </template>
+
+          <template v-if="draft.kind !== 'active_probe'">
             <div>
               <label class="source-label" for="source-secret">
-                {{ t.sources.secret }}
+                {{ secretFieldLabel }}
               </label>
               <div class="flex items-stretch gap-1">
                 <input
@@ -876,26 +1033,6 @@ onMounted(() => {
             >
               {{ t.sources.clearSecret }}
             </button>
-          </template>
-
-          <template v-else>
-            <label class="flex items-center gap-2">
-              <input
-                type="checkbox"
-                class="source-checkbox"
-                :checked="draft.autoProbeNodes"
-                @change="onAutoProbeChange"
-              />
-              <span class="source-label mb-0">{{ t.sources.autoProbe }}</span>
-            </label>
-            <p class="source-hint">
-              {{
-                tr(
-                  'Explicit node probe bindings always run. Auto-probe only fills the gap for nodes with a hostname or IP and no explicit probe URL.',
-                  'Los vínculos de sondeo explícitos siempre se ejecutan. El sondeo automático solo cubre nodos con hostname o IP y sin URL de sondeo explícita.',
-                )
-              }}
-            </p>
           </template>
 
           <p
@@ -959,7 +1096,7 @@ onMounted(() => {
           <span
             class="hidden font-mono-tech text-[9px] uppercase tracking-[0.06em] text-[var(--text-muted)] sm:block"
           >
-            PROBE // GLANCES // PORTAINER
+            PROBE // GLANCES // PORTAINER // CLOUDFLARE // ZABBIX
           </span>
         </header>
 
@@ -988,7 +1125,14 @@ onMounted(() => {
               <div class="flex items-start justify-between gap-3">
                 <div class="min-w-0 flex-1">
                   <div class="flex min-w-0 flex-wrap items-center gap-1.5">
-                    <span class="source-tag">{{ kindLabel(source.kind) }}</span>
+                    <span
+                      class="source-tag"
+                      :style="{
+                        borderColor: kindTone(source.kind),
+                        color: kindTone(source.kind),
+                      }"
+                      >{{ kindLabel(source.kind) }}</span
+                    >
                     <p
                       class="min-w-0 truncate font-mono-tech text-[11px] text-[var(--text-primary)]"
                     >

@@ -391,10 +391,29 @@ function formatMetadataValue(
   const normalized = key.toLowerCase();
   if (typeof raw !== 'number' || !Number.isFinite(raw)) {
     const str = String(raw);
+    if (normalized === 'lbpoolhealthy') {
+      const healthy = str.toLowerCase() === 'true' || str === '1' || str.toLowerCase() === 'ok';
+      return { display: healthy ? 'OK' : 'DEGRADED', warn: !healthy };
+    }
+    if (normalized === 'activetrigger') {
+      return { display: str, warn: true };
+    }
     if (normalized === 'image' && str.includes('@sha256:')) {
       return { display: str.split('@sha256:')[0] ?? str, warn: false };
     }
     return { display: str, warn: false };
+  }
+
+  if (normalized === 'edgerps' || normalized === 'originrps') {
+    return { display: `${Number.parseFloat(raw.toFixed(1))} RPS`, warn: false };
+  }
+
+  if (normalized === 'lbpoolhealthy') {
+    return { display: raw > 0 ? 'OK' : 'DEGRADED', warn: raw <= 0 };
+  }
+
+  if (normalized === 'activetrigger') {
+    return { display: String(raw), warn: true };
   }
 
   if (normalized === 'tlsdaysleft') {
