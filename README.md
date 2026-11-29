@@ -23,8 +23,9 @@
   - **Active Probe (HTTP / HTTPS / TCP / TLS):** zero-agent checks for HTTP status, real latency (ms), TCP ports, and TLS certificate expiry days.
   - **Glances (API v4 / v3 auto-detect):** real host CPU %, RAM %, disk, network I/O, and individual Docker/Swarm containers.
   - **Portainer (Docker / Swarm):** read-only `X-API-Key` monitoring of Swarm service replicas (`2/2 healthy`, `1/2 degraded`, `0/2 down`) and containers.
+  - **Cloudflare (GraphQL Analytics & LB):** aggregated edge RPS, Cache HIT %, 4xx/5xx rates, optional LB pool health, and automatic `DERIVED` graph flow propagation to downstream nodes with zero IP/PII logs.
+  - **Zabbix (6.x / 7.x JSON-RPC):** auto-detects Zabbix 7 Bearer vs Zabbix 6 auth, host discovery via `DISCOVER` in the 2D editor, CPU/RAM/network metrics, and High/Disaster trigger reflection.
   - **Secret Vault & Anti-SSRF:** store tokens as `${ENV_VAR}` references (zero secrets in SQLite) or AES-256-GCM encrypted with `ISOPULSE_SECRET_KEY`. Cloud metadata IPs (`169.254.169.254`, IMDSv6) are always blocked.
-  - **Planned Roadmap:** Cloudflare (GraphQL Analytics & LB + graph `DERIVED` propagation), Zabbix 6/7 JSON-RPC, Sentry aggregated stats (0 PII), and Push Webhook (`POST /api/metrics/ingest`).
 - **AI Agent Integration (MCP Server):** opt-in Model Context Protocol endpoint at `POST /api/mcp` with scoped `READ` / `WRITE` / `ADMIN` Bearer tokens, CAD auto-layout on every node write, and `mcp:<tokenName>` Audit Log tracing.
 - **2D CAD Topology Editor & CMS (`/cms`):**
   - Interactive 2D canvas with grid, zoom/pan, multi-select (drag box or `Cmd/Ctrl+click`), copy/paste, batch color edit, resizable zones with inheritance, and PCB `CONNECT` mode.
@@ -155,19 +156,20 @@ All user-facing routes are localized under `/en/...` and `/es/...` (unprefixed U
 
 ## REST API Endpoints
 
-| Endpoint                | Method           | Description                                                                      |
-| :---------------------- | :--------------- | :------------------------------------------------------------------------------- |
-| `/api/metrics`          | `GET`            | Docker `HEALTHCHECK` and live/demo telemetry batch                               |
-| `/api/cms`              | `GET` / `PUT`    | Read or save topology, categories, projects, and runbooks                        |
-| `/api/cms/positions`    | `PATCH`          | Lightweight coordinate updates for 3D drag layout                                |
-| `/api/sources`          | `GET` / `POST`   | List or create telemetry providers (mutations are `admin`-only)                  |
-| `/api/sources/:id`      | `PUT` / `DELETE` | Update or delete a telemetry provider (`admin`-only)                             |
-| `/api/sources/:id/test` | `POST`           | Live provider connectivity diagnostic with SSRF protection (`admin`-only)        |
-| `/api/auth/me`          | `GET`            | Session state, RBAC permissions, and active `datasetMode` (`demo` \| `instance`) |
-| `/api/auth/logout`      | `POST`           | Destroy session and clear cookie                                                 |
-| `/api/audit`            | `GET`            | Audit Log entries (`admin`-only)                                                 |
-| `/api/mcp`              | `POST`           | MCP JSON-RPC endpoint (opt-in, scoped `READ` / `WRITE` / `ADMIN` Bearer tokens)  |
-| `/api/tokens`           | `GET` / `POST`   | List or create scoped MCP tokens (`admin`-only)                                  |
+| Endpoint                    | Method           | Description                                                                          |
+| :-------------------------- | :--------------- | :----------------------------------------------------------------------------------- |
+| `/api/metrics`              | `GET`            | Docker `HEALTHCHECK` and live/demo telemetry batch                                   |
+| `/api/cms`                  | `GET` / `PUT`    | Read or save topology, categories, projects, and runbooks                            |
+| `/api/cms/positions`        | `PATCH`          | Lightweight coordinate updates for 3D drag layout                                    |
+| `/api/sources`              | `GET` / `POST`   | List or create telemetry providers (mutations are `admin`-only)                      |
+| `/api/sources/:id`          | `PUT` / `DELETE` | Update or delete a telemetry provider (`admin`-only)                                 |
+| `/api/sources/:id/test`     | `POST`           | Live provider connectivity diagnostic with SSRF protection (`admin`-only)            |
+| `/api/sources/:id/discover` | `GET`            | Discover bindable targets, such as Zabbix hosts, for a provider (`editor` / `admin`) |
+| `/api/auth/me`              | `GET`            | Session state, RBAC permissions, and active `datasetMode` (`demo` \| `instance`)     |
+| `/api/auth/logout`          | `POST`           | Destroy session and clear cookie                                                     |
+| `/api/audit`                | `GET`            | Audit Log entries (`admin`-only)                                                     |
+| `/api/mcp`                  | `POST`           | MCP JSON-RPC endpoint (opt-in, scoped `READ` / `WRITE` / `ADMIN` Bearer tokens)      |
+| `/api/tokens`               | `GET` / `POST`   | List or create scoped MCP tokens (`admin`-only)                                      |
 
 ---
 

@@ -44,7 +44,13 @@ export interface RawTelemetrySource {
 type TelemetrySourceRow = typeof telemetrySources.$inferSelect;
 type SourceKind = TelemetrySourceKind;
 
-const SOURCE_KINDS: readonly SourceKind[] = ['active_probe', 'glances', 'portainer'];
+const SOURCE_KINDS: readonly SourceKind[] = [
+  'active_probe',
+  'glances',
+  'portainer',
+  'cloudflare',
+  'zabbix',
+];
 const DEFAULT_POLL_INTERVAL_SEC = 15;
 const MIN_POLL_INTERVAL_SEC = 5;
 const MAX_POLL_INTERVAL_SEC = 300;
@@ -130,7 +136,18 @@ async function validateConfig(
   const baseUrlValue = config.baseUrl;
   const baseUrl = typeof baseUrlValue === 'string' ? baseUrlValue.trim() : '';
 
-  if (kind === 'glances' || kind === 'portainer') {
+  const zoneTagValue = config.zoneTag;
+  const zoneTag = typeof zoneTagValue === 'string' ? zoneTagValue.trim() : '';
+
+  if (kind === 'cloudflare') {
+    // Cloudflare always uses its fixed GraphQL endpoint, so baseUrl is not required.
+    if (zoneTag.length === 0) {
+      throw new Error('zoneTag is required for cloudflare telemetry sources');
+    }
+    return;
+  }
+
+  if (kind === 'glances' || kind === 'portainer' || kind === 'zabbix') {
     if (baseUrl.length === 0) {
       throw new Error(`baseUrl is required for ${kind} telemetry sources`);
     }

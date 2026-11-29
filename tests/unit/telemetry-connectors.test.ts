@@ -510,7 +510,7 @@ describe('live telemetry poller', () => {
     expect(heartbeat.edgeId).toBe('poll-edge-a-b');
     expect(heartbeat.origin).toBe('heartbeat');
     expect(heartbeat.sourceId).toBe('topology-heartbeat');
-    expect(heartbeat.rps).toBeUndefined();
+    expect(heartbeat.rps).toBe(0);
     expect(heartbeat.errorRate).toBe(0);
 
     const requestCountAfterFirstPoll = mock.requests.length;

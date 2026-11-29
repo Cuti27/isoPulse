@@ -155,7 +155,7 @@ export const guideCopy = byLocale(
         lead: 'Replace simulated numbers with real infrastructure metrics. isoPulse polls your configured providers on the server, caches results, and feeds live status directly into the 3D Viewer.',
         workflowTitle: 'HOW TO CONNECT A PROVIDER (4 STEPS)',
         workflow: [
-          'Open /cms -> SOURCES (admin only) and create a provider choosing Active Probe, Glances, or Portainer.',
+          'Open /cms -> SOURCES (admin only) and create a provider choosing Active Probe, Glances, Portainer, Cloudflare, or Zabbix.',
           'Click TEST to verify network reachability, authentication, and discovered targets.',
           'Switch to TOPOLOGY 2D, select a node, expand its TELEMETRY panel, and bind it to the source + target.',
           'Click SAVE, open /viewer, and verify the node switches to LIVE with MEASURED badges.',
@@ -219,30 +219,59 @@ export const guideCopy = byLocale(
             snippetLabel: 'PASS TOKEN VIA ENV REFERENCE (ZERO SECRETS IN SQLITE)',
             snippet: '${PORTAINER_API_KEY}',
           },
+          {
+            badge: 'EDGE TRAFFIC // GRAPHQL + LB',
+            title: 'Cloudflare',
+            summary:
+              'Reads aggregated edge analytics from the Cloudflare GraphQL API so CDN, WAF, and load balancer traffic appears on your topology without storing individual request logs, IPs, or PII.',
+            fields: [
+              [
+                'Base URL',
+                'https://api.cloudflare.com/client/v4  (zone and account IDs stay in your instance)',
+              ],
+              [
+                'Credentials',
+                'Cloudflare API token with Analytics:Read and, optionally, Load Balancing:Read (store as ${CLOUDFLARE_API_TOKEN}).',
+              ],
+              [
+                'Metrics Collected',
+                'Aggregated edge RPS, Cache HIT %, 4xx/5xx rates, and optional load balancer pool health.',
+              ],
+              [
+                'Graph Propagation',
+                'Traffic flows forward automatically as DERIVED metrics to every downstream node.',
+              ],
+            ],
+            snippetLabel: 'PASS TOKEN VIA ENV REFERENCE (ZERO SECRETS IN SQLITE)',
+            snippet: '${CLOUDFLARE_API_TOKEN}',
+          },
+          {
+            badge: 'SERVERS & TRIGGERS // JSON-RPC 6.x & 7.x',
+            title: 'Zabbix',
+            summary:
+              'Polls the Zabbix JSON-RPC API, auto-detecting Zabbix 7 Bearer tokens versus Zabbix 6 auth, and reflects host metrics plus active triggers directly on your 3D nodes.',
+            fields: [
+              ['Base URL', 'https://zabbix.internal  (JSON-RPC endpoint at /api_jsonrpc.php)'],
+              [
+                'Credentials',
+                'Zabbix API token sent as a Bearer header on 7.x or through the classic auth field on 6.x (store as ${ZABBIX_API_TOKEN}).',
+              ],
+              [
+                'Host Discovery',
+                'Click DISCOVER in the 2D editor to list Zabbix hosts and bind one without typing IDs.',
+              ],
+              [
+                'Metrics Collected',
+                'CPU %, RAM %, and network throughput per host, plus High/Disaster trigger state.',
+              ],
+            ],
+            snippetLabel: 'PASS TOKEN VIA ENV REFERENCE (ZERO SECRETS IN SQLITE)',
+            snippet: '${ZABBIX_API_TOKEN}',
+          },
         ],
         vaultTitle: 'SECRET VAULT & ANTI-SSRF PROTECTION',
         vaultBody:
           'You can store provider credentials in two safe ways: (1) write ${ENV_VAR_NAME} in the token field so isoPulse resolves it from container environment variables and stores zero secrets in SQLite, or (2) paste the secret directly and let isoPulse encrypt it at rest with AES-256-GCM using ISOPULSE_SECRET_KEY. Cloud metadata endpoints (169.254.169.254, IMDSv6) are always blocked by the built-in SSRF guard.',
-        roadmapTitle: 'UPCOMING PROVIDERS (ROADMAP)',
-        roadmapBadge: 'PLANNED',
-        roadmapItems: [
-          {
-            title: 'Cloudflare (GraphQL Analytics & Load Balancer)',
-            body: 'Aggregated edge RPS, Cache HIT %, 4xx/5xx rates, LB pool health, and graph-level DERIVED flow propagation (zero IP/PII logs).',
-          },
-          {
-            title: 'Zabbix (6.x & 7.x JSON-RPC)',
-            body: 'Host auto-discovery, CPU/RAM/network item mapping, and active High/Disaster trigger reflection directly on 3D nodes.',
-          },
-          {
-            title: 'Sentry (Aggregated Stats)',
-            body: 'Error-rate and open-issue counters per project with direct links to Sentry — zero stacktraces or user payloads stored.',
-          },
-          {
-            title: 'Push Webhook (POST /api/metrics/ingest)',
-            body: 'Authenticated JSON ingest endpoint for custom scripts, CI pipelines, or internal agents where pull access is not available.',
-          },
-        ],
       },
       reference: {
         num: '08',
@@ -307,6 +336,10 @@ export const guideCopy = byLocale(
             'List or create telemetry providers (mutations are admin-only).',
           ],
           ['POST /api/sources/:id/test', 'Live provider connectivity test with SSRF protection.'],
+          [
+            'GET /api/sources/:id/discover',
+            'Discover bindable targets, such as Zabbix hosts, for a provider.',
+          ],
           ['GET /api/auth/me', 'Active session state, RBAC permissions, and datasetMode.'],
           [
             'POST /api/mcp',
@@ -519,7 +552,7 @@ export const guideCopy = byLocale(
         lead: 'Sustituye los números simulados por métricas reales de tu infraestructura. isoPulse consulta los proveedores desde el servidor, cachea las respuestas y alimenta el estado en vivo del Visor 3D.',
         workflowTitle: 'CÓMO CONECTAR UN PROVEEDOR (4 PASOS)',
         workflow: [
-          'Abre /cms -> FUENTES (solo admin) y crea un proveedor eligiendo Active Probe, Glances o Portainer.',
+          'Abre /cms -> FUENTES (solo admin) y crea un proveedor eligiendo Active Probe, Glances, Portainer, Cloudflare o Zabbix.',
           'Pulsa PROBAR para verificar conectividad de red, autenticación y targets detectados.',
           'Ve a TOPOLOGÍA 2D, selecciona un nodo, despliega su panel TELEMETRÍA y vincúlalo a la fuente + target.',
           'Pulsa GUARDAR, abre /viewer y comprueba que el nodo pasa a EN VIVO con badge MEDIDO.',
@@ -586,30 +619,59 @@ export const guideCopy = byLocale(
             snippetLabel: 'PASAR TOKEN POR REFERENCIA ENV (CERO SECRETOS EN SQLITE)',
             snippet: '${PORTAINER_API_KEY}',
           },
+          {
+            badge: 'TRÁFICO DE BORDE // GRAPHQL + LB',
+            title: 'Cloudflare',
+            summary:
+              'Lee analíticas agregadas de borde desde la API GraphQL de Cloudflare para reflejar el tráfico CDN, WAF y del balanceador en tu topología sin almacenar logs individuales, IPs ni PII.',
+            fields: [
+              [
+                'URL base',
+                'https://api.cloudflare.com/client/v4  (los IDs de zona y cuenta permanecen en tu instancia)',
+              ],
+              [
+                'Credenciales',
+                'Token API de Cloudflare con Analytics:Read y, opcionalmente, Load Balancing:Read (guárdalo como ${CLOUDFLARE_API_TOKEN}).',
+              ],
+              [
+                'Métricas obtenidas',
+                'RPS agregados de borde, % Cache HIT, tasas 4xx/5xx y salud opcional de pools del balanceador.',
+              ],
+              [
+                'Propagación por grafo',
+                'El tráfico avanza automáticamente como métricas DERIVED hacia todos los nodos descendientes.',
+              ],
+            ],
+            snippetLabel: 'PASAR TOKEN POR REFERENCIA ENV (CERO SECRETOS EN SQLITE)',
+            snippet: '${CLOUDFLARE_API_TOKEN}',
+          },
+          {
+            badge: 'SERVIDORES Y TRIGGERS // JSON-RPC 6.x Y 7.x',
+            title: 'Zabbix',
+            summary:
+              'Consulta la API JSON-RPC de Zabbix, autodetectando el token Bearer de Zabbix 7 frente a la autenticación de Zabbix 6, y refleja métricas de host y triggers activos directamente en tus nodos 3D.',
+            fields: [
+              ['URL base', 'https://zabbix.internal  (endpoint JSON-RPC en /api_jsonrpc.php)'],
+              [
+                'Credenciales',
+                'Token API de Zabbix enviado como cabecera Bearer en 7.x o mediante el campo auth clásico en 6.x (guárdalo como ${ZABBIX_API_TOKEN}).',
+              ],
+              [
+                'Descubrimiento de hosts',
+                'Pulsa DESCUBRIR en el editor 2D para listar los hosts de Zabbix y vincular uno sin escribir IDs.',
+              ],
+              [
+                'Métricas obtenidas',
+                'CPU %, RAM % y tráfico de red por host, además del estado de triggers High/Disaster.',
+              ],
+            ],
+            snippetLabel: 'PASAR TOKEN POR REFERENCIA ENV (CERO SECRETOS EN SQLITE)',
+            snippet: '${ZABBIX_API_TOKEN}',
+          },
         ],
         vaultTitle: 'VAULT DE SECRETOS Y PROTECCIÓN ANTI-SSRF',
         vaultBody:
           'Puedes guardar credenciales de dos formas seguras: (1) escribe ${NOMBRE_VAR_ENV} en el campo del token para que isoPulse lo lea de las variables de entorno del contenedor sin guardar ningún secreto en SQLite, o (2) pega el token directamente para que isoPulse lo cifre en reposo con AES-256-GCM usando ISOPULSE_SECRET_KEY. Las IPs de metadata cloud (169.254.169.254, IMDSv6) se bloquean siempre automáticamente.',
-        roadmapTitle: 'PRÓXIMOS PROVEEDORES (ROADMAP)',
-        roadmapBadge: 'PLANIFICADO',
-        roadmapItems: [
-          {
-            title: 'Cloudflare (GraphQL Analytics y Load Balancer)',
-            body: 'RPS agregados de borde, % Cache HIT, tasas 4xx/5xx, salud de pools LB y propagación DERIVED por el grafo (cero logs con IPs/PII).',
-          },
-          {
-            title: 'Zabbix (6.x y 7.x JSON-RPC)',
-            body: 'Autodiscovery de hosts, mapeo de métricas CPU/RAM/red y reflejo automático de triggers High/Disaster en los nodos 3D.',
-          },
-          {
-            title: 'Sentry (Estadísticas agregadas)',
-            body: 'Contadores de errores/min e issues abiertos por proyecto con enlace directo a Sentry, sin almacenar stacktraces ni payloads de usuario.',
-          },
-          {
-            title: 'Push Webhook (POST /api/metrics/ingest)',
-            body: 'Endpoint autenticado de ingesta JSON para scripts propios, pipelines o agentes internos cuando no hay acceso pull.',
-          },
-        ],
       },
       reference: {
         num: '08',
@@ -677,6 +739,10 @@ export const guideCopy = byLocale(
             'Listado y alta de proveedores de telemetría (mutaciones solo admin).',
           ],
           ['POST /api/sources/:id/test', 'Prueba de conectividad en vivo con protección SSRF.'],
+          [
+            'GET /api/sources/:id/discover',
+            'Descubre targets vinculables, como hosts de Zabbix, para un proveedor.',
+          ],
           ['GET /api/auth/me', 'Estado de sesión, permisos RBAC y datasetMode activo.'],
           [
             'POST /api/mcp',

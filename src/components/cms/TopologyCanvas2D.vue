@@ -69,6 +69,13 @@ interface AxisTick {
   anchor: 'start' | 'middle';
 }
 
+interface DiscoveredHost {
+  hostId: string;
+  host: string;
+  name: string;
+  available: boolean;
+}
+
 const NODE_W = 2.4;
 const NODE_H = 1.5;
 const MIN_ZOOM = 4;
@@ -142,6 +149,9 @@ const connectSource = ref<string | null>(null);
 const docsMode = ref<'edit' | 'preview'>('edit');
 const telemetryExpanded = ref(false);
 const availableSources = ref<TelemetrySourceSummary[]>([]);
+const discoveredHosts = ref<DiscoveredHost[]>([]);
+const discoveringHosts = ref(false);
+const discoverError = ref<string | null>(null);
 const visibleEdgeLayers = ref<EdgeLayer[]>(['traffic', 'database', 'storage']);
 const hoveredNodeId = ref<string | null>(null);
 const hoveredEdgeId = ref<string | null>(null);
@@ -223,6 +233,14 @@ const portainerSources = computed(() =>
   availableSources.value.filter((source) => source.kind === 'portainer'),
 );
 
+const cloudflareSources = computed(() =>
+  availableSources.value.filter((source) => source.kind === 'cloudflare'),
+);
+
+const zabbixSources = computed(() =>
+  availableSources.value.filter((source) => source.kind === 'zabbix'),
+);
+
 const selectedTelemetry = computed(() => selectedNode.value?.telemetry ?? null);
 
 const telemetryLinked = computed(() => hasTelemetryBinding(selectedNode.value));
@@ -235,6 +253,21 @@ const selectedPortainerSourceId = computed(
   () => selectedNode.value?.telemetry?.portainer?.sourceId ?? '',
 );
 
+const selectedCloudflareSourceId = computed(
+  () => selectedNode.value?.telemetry?.cloudflare?.sourceId ?? '',
+);
+
+const selectedZabbixSourceId = computed(
+  () => selectedNode.value?.telemetry?.zabbix?.sourceId ?? '',
+);
+
+const selectedZabbixHostId = computed(() => selectedNode.value?.telemetry?.zabbix?.hostId ?? '');
+
+const selectedZabbixHostMissing = computed(() => {
+  const id = selectedZabbixHostId.value;
+  return id.length > 0 && !discoveredHosts.value.some((host) => host.hostId === id) ? id : '';
+});
+
 const glancesMissingId = computed(() => {
   const id = selectedGlancesSourceId.value;
   return id.length > 0 && !glancesSources.value.some((source) => source.id === id) ? id : '';
@@ -243,6 +276,16 @@ const glancesMissingId = computed(() => {
 const portainerMissingId = computed(() => {
   const id = selectedPortainerSourceId.value;
   return id.length > 0 && !portainerSources.value.some((source) => source.id === id) ? id : '';
+});
+
+const cloudflareMissingId = computed(() => {
+  const id = selectedCloudflareSourceId.value;
+  return id.length > 0 && !cloudflareSources.value.some((source) => source.id === id) ? id : '';
+});
+
+const zabbixMissingId = computed(() => {
+  const id = selectedZabbixSourceId.value;
+  return id.length > 0 && !zabbixSources.value.some((source) => source.id === id) ? id : '';
 });
 
 const selectedGroup = computed<TopologyGroup | null>(() => {
@@ -485,7 +528,13 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function isTelemetrySourceKind(value: unknown): value is TelemetrySourceKind {
-  return value === 'glances' || value === 'portainer' || value === 'active_probe';
+  return (
+    value === 'glances' ||
+    value === 'portainer' ||
+    value === 'active_probe' ||
+    value === 'cloudflare' ||
+    value === 'zabbix'
+  );
 }
 
 function parseTelemetrySourceSummary(value: unknown): TelemetrySourceSummary | null {
@@ -538,7 +587,9 @@ function hasTelemetryBinding(node: TopologyNode | null): boolean {
   return (
     telemetry.probe !== undefined ||
     telemetry.glances !== undefined ||
-    telemetry.portainer !== undefined
+    telemetry.portainer !== undefined ||
+    telemetry.cloudflare !== undefined ||
+    telemetry.zabbix !== undefined
   );
 }
 
@@ -563,10 +614,18 @@ function pruneNodeTelemetry(node: TopologyNode): void {
   if (telemetry.portainer !== undefined && telemetry.portainer.sourceId.trim().length === 0) {
     delete telemetry.portainer;
   }
+  if (telemetry.cloudflare !== undefined && telemetry.cloudflare.sourceId.trim().length === 0) {
+    delete telemetry.cloudflare;
+  }
+  if (telemetry.zabbix !== undefined && telemetry.zabbix.sourceId.trim().length === 0) {
+    delete telemetry.zabbix;
+  }
   if (
     telemetry.probe === undefined &&
     telemetry.glances === undefined &&
-    telemetry.portainer === undefined
+    telemetry.portainer === undefined &&
+    telemetry.cloudflare === undefined &&
+    telemetry.zabbix === undefined
   ) {
     node.telemetry = undefined;
   }
@@ -636,6 +695,112 @@ function setPortainerService(node: TopologyNode, event: Event): void {
   portainer.serviceName = value.trim();
   pruneNodeTelemetry(node);
   emit('change');
+}
+
+function setCloudflareSource(node: TopologyNode, event: Event): void {
+  const sourceId = (event.target as HTMLSelectElement).value;
+  if (sourceId.length === 0) {
+    if (node.telemetry?.cloudflare !== undefined) {
+      delete node.telemetry.cloudflare;
+      pruneNodeTelemetry(node);
+    }
+  } else {
+    const telemetry = ensureNodeTelemetry(node);
+    telemetry.cloudflare = { ...telemetry.cloudflare, sourceId };
+  }
+  emit('change');
+}
+
+function setCloudflareHostname(node: TopologyNode, event: Event): void {
+  const value = (event.target as HTMLInputElement).value.trim();
+  const cloudflare = node.telemetry?.cloudflare;
+  if (cloudflare === undefined) return;
+  if (value.length > 0) cloudflare.hostname = value;
+  else delete cloudflare.hostname;
+  pruneNodeTelemetry(node);
+  emit('change');
+}
+
+function setCloudflareLbPool(node: TopologyNode, event: Event): void {
+  const value = (event.target as HTMLInputElement).value.trim();
+  const cloudflare = node.telemetry?.cloudflare;
+  if (cloudflare === undefined) return;
+  if (value.length > 0) cloudflare.lbPoolId = value;
+  else delete cloudflare.lbPoolId;
+  pruneNodeTelemetry(node);
+  emit('change');
+}
+
+function setZabbixSource(node: TopologyNode, event: Event): void {
+  const sourceId = (event.target as HTMLSelectElement).value;
+  if (sourceId.length === 0) {
+    if (node.telemetry?.zabbix !== undefined) {
+      delete node.telemetry.zabbix;
+      pruneNodeTelemetry(node);
+    }
+  } else {
+    const previous = node.telemetry?.zabbix;
+    const telemetry = ensureNodeTelemetry(node);
+    telemetry.zabbix = {
+      sourceId,
+      hostId: previous?.sourceId === sourceId ? previous.hostId : '',
+      ...(previous?.itemMap !== undefined ? { itemMap: previous.itemMap } : {}),
+    };
+  }
+  emit('change');
+}
+
+function setZabbixHostId(node: TopologyNode, event: Event): void {
+  const zabbix = node.telemetry?.zabbix;
+  if (zabbix === undefined) return;
+  zabbix.hostId = (event.target as HTMLSelectElement | HTMLInputElement).value.trim();
+  pruneNodeTelemetry(node);
+  emit('change');
+}
+
+function describeError(error: unknown, fallback: string): string {
+  return error instanceof Error ? error.message : fallback;
+}
+
+function readError(payload: unknown, fallback: string): string {
+  if (isRecord(payload)) {
+    if (typeof payload.error === 'string' && payload.error.length > 0) return payload.error;
+    if (typeof payload.message === 'string' && payload.message.length > 0) return payload.message;
+  }
+  return fallback;
+}
+
+function parseDiscoveredHost(value: unknown): DiscoveredHost | null {
+  if (!isRecord(value)) return null;
+  if (typeof value.hostId !== 'string' || typeof value.host !== 'string') return null;
+  const name = typeof value.name === 'string' && value.name.length > 0 ? value.name : value.host;
+  return { hostId: value.hostId, host: value.host, name, available: value.available === true };
+}
+
+async function discoverZabbixHosts(): Promise<void> {
+  const sourceId = selectedZabbixSourceId.value;
+  if (sourceId.length === 0 || discoveringHosts.value) return;
+  discoveringHosts.value = true;
+  discoverError.value = null;
+  try {
+    const response = await fetch(`/api/sources/${encodeURIComponent(sourceId)}/discover`, {
+      headers: { accept: 'application/json' },
+    });
+    const payload: unknown = await response.json().catch(() => null);
+    if (!response.ok) {
+      throw new Error(readError(payload, `DISCOVER FAILED (${response.status})`));
+    }
+    const rawHosts = isRecord(payload) ? payload.hosts : null;
+    if (!Array.isArray(rawHosts)) throw new Error('MALFORMED DISCOVER PAYLOAD');
+    discoveredHosts.value = rawHosts
+      .map(parseDiscoveredHost)
+      .filter((host): host is DiscoveredHost => host !== null);
+  } catch (error) {
+    discoverError.value = describeError(error, tr('DISCOVER FAILED', 'DESCUBRIMIENTO FALLIDO'));
+    discoveredHosts.value = [];
+  } finally {
+    discoveringHosts.value = false;
+  }
 }
 
 function nodeLabel(id: string): string {
@@ -1169,6 +1334,13 @@ function cloneTelemetry(node: TopologyNode): NodeTelemetryBinding | undefined {
   if (telemetry.probe !== undefined) copy.probe = { ...telemetry.probe };
   if (telemetry.glances !== undefined) copy.glances = { ...telemetry.glances };
   if (telemetry.portainer !== undefined) copy.portainer = { ...telemetry.portainer };
+  if (telemetry.cloudflare !== undefined) copy.cloudflare = { ...telemetry.cloudflare };
+  if (telemetry.zabbix !== undefined) {
+    copy.zabbix = {
+      ...telemetry.zabbix,
+      itemMap: telemetry.zabbix.itemMap ? { ...telemetry.zabbix.itemMap } : undefined,
+    };
+  }
   return Object.keys(copy).length > 0 ? copy : undefined;
 }
 
@@ -1683,6 +1855,11 @@ watch(
 watch(selected, () => {
   docsMode.value = 'edit';
   telemetryExpanded.value = false;
+});
+
+watch(selectedZabbixSourceId, () => {
+  discoveredHosts.value = [];
+  discoverError.value = null;
 });
 
 onMounted(() => {
@@ -2678,6 +2855,151 @@ onBeforeUnmount(() => {
                     'No hay fuentes Portainer configuradas. Añade una en la pestaña FUENTES.',
                   )
                 }}
+              </p>
+            </div>
+
+            <div class="space-y-1.5 border-t border-[var(--border-subtle)] pt-2.5">
+              <p class="cms-telemetry-head">CLOUDFLARE</p>
+              <div>
+                <label class="cms-label" :for="`node-cloudflare-source-${selectedNode.id}`">
+                  {{ t.canvas.cloudflareSource }}
+                </label>
+                <select
+                  :id="`node-cloudflare-source-${selectedNode.id}`"
+                  :value="selectedCloudflareSourceId"
+                  class="cms-input"
+                  @change="setCloudflareSource(selectedNode, $event)"
+                >
+                  <option value="">-- {{ t.canvas.none.toUpperCase() }} --</option>
+                  <option v-if="cloudflareMissingId.length > 0" :value="cloudflareMissingId">
+                    {{ cloudflareMissingId }} ({{ tr('MISSING', 'FALTA') }})
+                  </option>
+                  <option v-for="source in cloudflareSources" :key="source.id" :value="source.id">
+                    {{ source.name
+                    }}{{ source.enabled ? '' : ` (${tr('DISABLED', 'DESACTIVADA')})` }}
+                  </option>
+                </select>
+              </div>
+              <div>
+                <label class="cms-label" :for="`node-cloudflare-hostname-${selectedNode.id}`">
+                  {{ t.canvas.cloudflareHostname }}
+                </label>
+                <input
+                  :id="`node-cloudflare-hostname-${selectedNode.id}`"
+                  :value="selectedTelemetry?.cloudflare?.hostname ?? ''"
+                  type="text"
+                  class="cms-input"
+                  placeholder="www.example.com"
+                  :disabled="selectedTelemetry?.cloudflare === undefined"
+                  autocomplete="off"
+                  spellcheck="false"
+                  @input="setCloudflareHostname(selectedNode, $event)"
+                />
+              </div>
+              <div>
+                <label class="cms-label" :for="`node-cloudflare-lb-pool-${selectedNode.id}`">
+                  {{ t.canvas.cloudflareLbPool }}
+                </label>
+                <input
+                  :id="`node-cloudflare-lb-pool-${selectedNode.id}`"
+                  :value="selectedTelemetry?.cloudflare?.lbPoolId ?? ''"
+                  type="text"
+                  class="cms-input tabular-nums"
+                  placeholder="pool_id"
+                  :disabled="selectedTelemetry?.cloudflare === undefined"
+                  autocomplete="off"
+                  spellcheck="false"
+                  @input="setCloudflareLbPool(selectedNode, $event)"
+                />
+              </div>
+              <p v-if="cloudflareSources.length === 0" class="cms-hint">
+                {{ t.canvas.noCloudflareSources }}
+              </p>
+            </div>
+
+            <div class="space-y-1.5 border-t border-[var(--border-subtle)] pt-2.5">
+              <p class="cms-telemetry-head">ZABBIX</p>
+              <div>
+                <label class="cms-label" :for="`node-zabbix-source-${selectedNode.id}`">
+                  {{ t.canvas.zabbixSource }}
+                </label>
+                <select
+                  :id="`node-zabbix-source-${selectedNode.id}`"
+                  :value="selectedZabbixSourceId"
+                  class="cms-input"
+                  @change="setZabbixSource(selectedNode, $event)"
+                >
+                  <option value="">-- {{ t.canvas.none.toUpperCase() }} --</option>
+                  <option v-if="zabbixMissingId.length > 0" :value="zabbixMissingId">
+                    {{ zabbixMissingId }} ({{ tr('MISSING', 'FALTA') }})
+                  </option>
+                  <option v-for="source in zabbixSources" :key="source.id" :value="source.id">
+                    {{ source.name
+                    }}{{ source.enabled ? '' : ` (${tr('DISABLED', 'DESACTIVADA')})` }}
+                  </option>
+                </select>
+              </div>
+              <div>
+                <label class="cms-label" :for="`node-zabbix-host-${selectedNode.id}`">
+                  {{ t.canvas.zabbixHostId }}
+                </label>
+                <div class="flex items-stretch gap-1">
+                  <input
+                    :id="`node-zabbix-host-${selectedNode.id}`"
+                    :value="selectedZabbixHostId"
+                    type="text"
+                    class="cms-input min-w-0 flex-1 tabular-nums"
+                    placeholder="10084"
+                    :disabled="selectedTelemetry?.zabbix === undefined"
+                    autocomplete="off"
+                    spellcheck="false"
+                    @input="setZabbixHostId(selectedNode, $event)"
+                  />
+                  <button
+                    type="button"
+                    class="cms-btn shrink-0"
+                    :disabled="selectedZabbixSourceId.length === 0 || discoveringHosts"
+                    @click="discoverZabbixHosts"
+                  >
+                    {{ discoveringHosts ? t.canvas.discovering : t.canvas.discover }}
+                  </button>
+                </div>
+              </div>
+              <div v-if="discoveredHosts.length > 0">
+                <label class="cms-label" :for="`node-zabbix-discovered-${selectedNode.id}`">
+                  {{ tr('Discovered Hosts', 'Hosts descubiertos') }}
+                </label>
+                <select
+                  :id="`node-zabbix-discovered-${selectedNode.id}`"
+                  :value="selectedZabbixHostId"
+                  class="cms-input"
+                  @change="setZabbixHostId(selectedNode, $event)"
+                >
+                  <option value="">-- {{ t.canvas.discoveredHostPlaceholder }} --</option>
+                  <option
+                    v-if="selectedZabbixHostMissing.length > 0"
+                    :value="selectedZabbixHostMissing"
+                  >
+                    {{ selectedZabbixHostMissing }} ({{
+                      tr('CURRENT / NOT LISTED', 'ACTUAL / NO LISTADO')
+                    }})
+                  </option>
+                  <option v-for="host in discoveredHosts" :key="host.hostId" :value="host.hostId">
+                    {{ host.name }} [{{ host.hostId }}]{{
+                      host.available ? '' : ` — ${tr('UNAVAILABLE', 'NO DISPONIBLE')}`
+                    }}
+                  </option>
+                </select>
+              </div>
+              <p
+                v-if="discoverError !== null"
+                class="cms-hint"
+                :style="{ color: 'var(--status-down)' }"
+              >
+                {{ discoverError.toUpperCase() }}
+              </p>
+              <p v-if="zabbixSources.length === 0" class="cms-hint">
+                {{ t.canvas.noZabbixSources }}
               </p>
             </div>
 

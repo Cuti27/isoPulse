@@ -52,7 +52,9 @@ export const apiTokens = sqliteTable('api_tokens', {
 export const telemetrySources = sqliteTable('telemetry_sources', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),
-  kind: text('kind').notNull().$type<'active_probe' | 'glances' | 'portainer'>(),
+  kind: text('kind')
+    .notNull()
+    .$type<'active_probe' | 'glances' | 'portainer' | 'cloudflare' | 'zabbix'>(),
   enabled: integer('enabled').notNull().default(1),
   pollIntervalSec: integer('poll_interval_sec').notNull().default(15),
   configJson: text('config_json').notNull(),

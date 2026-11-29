@@ -15,7 +15,7 @@ import {
 
 const EDGE_WIDTH_PX = 1.8;
 const MAX_PACKETS_PER_EDGE = 9;
-const MIN_PACKET_RPS = 0.5;
+const HEARTBEAT_PACKET_SPEED = 0.45;
 const PACKET_GAP_Y = 0.05;
 const CORNER_CHAMFER = 0.16;
 const LANE_OFFSET = 0.18;
@@ -511,6 +511,7 @@ export class EdgeFlowSystem {
       const state = telemetry.getEdgeState(edge.id);
       const rps = Math.max(0, state?.rps?.value ?? 0);
       const errorRate = THREE.MathUtils.clamp(state?.errorRate?.value ?? 0, 0, 1);
+      const origin = state?.rps?.origin ?? state?.errorRate?.origin ?? null;
 
       edge.rps = rps;
       edge.errorRate = errorRate;
@@ -518,13 +519,19 @@ export class EdgeFlowSystem {
 
       // When a node or edge is focused, keep packets only on the highlighted links
       if (this.hasActiveFocus() && !this.isEdgeHighlighted(edge)) continue;
-      if (rps <= MIN_PACKET_RPS || edge.route.length <= 0) continue;
+      if (edge.route.length <= 0) continue;
 
-      const packetCount = Math.min(
-        MAX_PACKETS_PER_EDGE,
-        Math.max(1, Math.round(Math.sqrt(rps) / 4)),
-      );
-      const speed = Math.min(4.2, 0.9 + Math.log2(1 + rps) * 0.38);
+      // A heartbeat-only edge has no measured traffic: keep one slow, subtle
+      // pulse so healthy links feel alive without impersonating real traffic.
+      const heartbeatOnly = rps === 0 && origin === 'heartbeat';
+      if (rps <= 0 && !heartbeatOnly) continue;
+
+      const packetCount = heartbeatOnly
+        ? 1
+        : Math.min(MAX_PACKETS_PER_EDGE, Math.max(1, Math.round(1 + Math.log10(1 + rps) * 3)));
+      const speed = heartbeatOnly
+        ? HEARTBEAT_PACKET_SPEED
+        : Math.min(4.2, 0.9 + Math.log2(1 + rps) * 0.38);
       edge.phase = (edge.phase + speed * delta) % edge.route.length;
 
       const spacing = edge.route.length / packetCount;

@@ -249,12 +249,6 @@ export function renderGuideMarkdown(locale: Locale): string {
     ]),
     `> **${providers.vaultTitle}:** ${providers.vaultBody}`,
     '',
-    `### ${providers.roadmapTitle}`,
-    '',
-    ...providers.roadmapItems.map(
-      (item) => `- **${item.title}** (${providers.roadmapBadge}): ${item.body}`,
-    ),
-    '',
     `## ${reference.num}. ${reference.title}`,
     '',
     `### ${reference.envTitle}`,

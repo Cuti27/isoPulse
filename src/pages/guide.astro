@@ -544,30 +544,6 @@ volumes:
               {providers.vaultBody}
             </p>
           </div>
-
-          <!-- Upcoming Providers Roadmap -->
-          <div>
-            <h3 class="mb-2 font-mono-tech text-[10px] uppercase tracking-[0.1em] text-[var(--brand-primary)]">
-              {providers.roadmapTitle}
-            </h3>
-            <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
-              {
-                providers.roadmapItems.map((item) => (
-                  <article class="rounded-sm border border-dashed border-[var(--border-strong)] bg-[var(--bg-panel)]/70 p-4">
-                    <div class="flex items-center justify-between gap-2">
-                      <h4 class="text-[13.5px] font-medium text-[var(--text-primary)]">{item.title}</h4>
-                      <span class="shrink-0 rounded-[2px] border border-[var(--border-strong)] px-1.5 py-0.5 font-mono-tech text-[9px] uppercase tracking-[0.08em] text-[var(--text-muted)]">
-                        {providers.roadmapBadge}
-                      </span>
-                    </div>
-                    <p class="mt-1.5 text-[12px] leading-[1.5] text-[var(--text-secondary)]">
-                      {item.body}
-                    </p>
-                  </article>
-                ))
-              }
-            </div>
-          </div>
         </section>
 
         <!-- 08 Reference: Env & API -->

@@ -10,11 +10,13 @@ import {
   testTelemetrySourceById,
 } from '../telemetry/server';
 import type {
+  NodeCloudflareBinding,
   NodeGlancesBinding,
   NodePortainerBinding,
   NodeProbeBinding,
   NodeTelemetryBinding,
   NodeType,
+  NodeZabbixBinding,
   TelemetrySourceKind,
   TopologyEdge,
   TopologyGroup,
@@ -297,6 +299,47 @@ function parsePortainerBinding(value: unknown): NodePortainerBinding {
   };
 }
 
+function parseCloudflareBinding(value: unknown): NodeCloudflareBinding {
+  if (!isJsonRecord(value)) throw invalidParams('"telemetry.cloudflare" must be an object');
+
+  const binding: NodeCloudflareBinding = { sourceId: readRequiredString(value, 'sourceId') };
+  const zoneTag = readOptionalString(value, 'zoneTag');
+  if (zoneTag !== undefined) binding.zoneTag = zoneTag;
+  const hostname = readOptionalString(value, 'hostname');
+  if (hostname !== undefined) binding.hostname = hostname;
+  const lbPoolId = readOptionalString(value, 'lbPoolId');
+  if (lbPoolId !== undefined) binding.lbPoolId = lbPoolId;
+  return binding;
+}
+
+function parseZabbixItemMap(value: unknown): NonNullable<NodeZabbixBinding['itemMap']> {
+  if (!isJsonRecord(value)) throw invalidParams('"telemetry.zabbix.itemMap" must be an object');
+
+  const itemMap: NonNullable<NodeZabbixBinding['itemMap']> = {};
+  const cpuKey = readOptionalString(value, 'cpuKey');
+  if (cpuKey !== undefined) itemMap.cpuKey = cpuKey;
+  const memKey = readOptionalString(value, 'memKey');
+  if (memKey !== undefined) itemMap.memKey = memKey;
+  const netInKey = readOptionalString(value, 'netInKey');
+  if (netInKey !== undefined) itemMap.netInKey = netInKey;
+  const netOutKey = readOptionalString(value, 'netOutKey');
+  if (netOutKey !== undefined) itemMap.netOutKey = netOutKey;
+  return itemMap;
+}
+
+function parseZabbixBinding(value: unknown): NodeZabbixBinding {
+  if (!isJsonRecord(value)) throw invalidParams('"telemetry.zabbix" must be an object');
+
+  const binding: NodeZabbixBinding = {
+    sourceId: readRequiredString(value, 'sourceId'),
+    hostId: readRequiredString(value, 'hostId'),
+  };
+  if (value.itemMap !== undefined && value.itemMap !== null) {
+    binding.itemMap = parseZabbixItemMap(value.itemMap);
+  }
+  return binding;
+}
+
 function parseTelemetryBinding(value: unknown): NodeTelemetryBinding {
   if (!isJsonRecord(value)) throw invalidParams('"telemetry" must be an object');
 
@@ -309,6 +352,12 @@ function parseTelemetryBinding(value: unknown): NodeTelemetryBinding {
   }
   if (value.portainer !== undefined && value.portainer !== null) {
     binding.portainer = parsePortainerBinding(value.portainer);
+  }
+  if (value.cloudflare !== undefined && value.cloudflare !== null) {
+    binding.cloudflare = parseCloudflareBinding(value.cloudflare);
+  }
+  if (value.zabbix !== undefined && value.zabbix !== null) {
+    binding.zabbix = parseZabbixBinding(value.zabbix);
   }
 
   return binding;
@@ -363,6 +412,36 @@ function telemetryField(): JsonSchema {
           serviceName: { type: 'string' },
         },
         required: ['sourceId', 'serviceName'],
+      },
+      cloudflare: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          sourceId: { type: 'string' },
+          zoneTag: { type: 'string' },
+          hostname: { type: 'string' },
+          lbPoolId: { type: 'string' },
+        },
+        required: ['sourceId'],
+      },
+      zabbix: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          sourceId: { type: 'string' },
+          hostId: { type: 'string' },
+          itemMap: {
+            type: 'object',
+            additionalProperties: false,
+            properties: {
+              cpuKey: { type: 'string' },
+              memKey: { type: 'string' },
+              netInKey: { type: 'string' },
+              netOutKey: { type: 'string' },
+            },
+          },
+        },
+        required: ['sourceId', 'hostId'],
       },
     },
   };
@@ -517,7 +596,7 @@ const TOOLS: McpToolDefinition[] = [
     name: 'bind_node_telemetry',
     scope: 'write',
     description:
-      'Attach probe/glances/portainer telemetry bindings to a node. Referenced telemetry sources must exist.',
+      'Attach probe/glances/portainer/cloudflare/zabbix telemetry bindings to a node. Referenced telemetry sources must exist.',
     inputSchema: objectSchema(
       {
         nodeId: stringField('Node id.'),
@@ -983,6 +1062,12 @@ async function runBindNodeTelemetry(args: JsonRecord): Promise<ToolOutcome> {
   }
   if (telemetry.portainer !== undefined) {
     assertSourceKind(sourceKinds, telemetry.portainer.sourceId, 'portainer', 'portainer');
+  }
+  if (telemetry.cloudflare !== undefined) {
+    assertSourceKind(sourceKinds, telemetry.cloudflare.sourceId, 'cloudflare', 'cloudflare');
+  }
+  if (telemetry.zabbix !== undefined) {
+    assertSourceKind(sourceKinds, telemetry.zabbix.sourceId, 'zabbix', 'zabbix');
   }
 
   const nodes = state.topology.nodes.slice();
