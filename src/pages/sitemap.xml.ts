@@ -25,6 +25,7 @@ export const GET: APIRoute = ({ url }) => {
     { path: '/viewer', priority: '0.9', changefreq: 'weekly' },
     { path: '/docs', priority: '0.8', changefreq: 'weekly' },
     { path: '/guide', priority: '0.8', changefreq: 'weekly' },
+    { path: '/changelog', priority: '0.7', changefreq: 'weekly' },
   ];
 
   const localizedRoutes = routes.flatMap((route) =>

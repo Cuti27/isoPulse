@@ -30,6 +30,19 @@ export const guideCopy = byLocale(
     ctaWorkspace: 'WORKSPACE',
     copyLabel: 'Copy to clipboard',
     copiedLabel: 'Copied',
+    tryNow: {
+      num: '00',
+      id: 'try',
+      title: 'Try isoPulse in 30 Seconds (Ephemeral Local Trial)',
+      lead: 'One ephemeral docker run --rm command boots the whole stack — 3D Viewer, 2D Editor, Docs Portal, and the real telemetry connectors — with a local admin account. No compose file or volume setup needed, and pressing Ctrl+C stops the container and cleans up automatically.',
+      commandLabel: 'ONE-LINE EPHEMERAL TRIAL',
+      pills: [
+        ['URL', 'http://localhost:4321'],
+        ['LOGIN', 'admin / isopulse-demo'],
+        ['CLEANUP', '--rm (ephemeral)'],
+      ],
+      note: 'Ready to keep your data? Continue with Section 01 (solo) or Section 02 (multi-user) below and mount an /app/data volume for persistence.',
+    },
     sections: {
       solo: {
         num: '01',
@@ -424,6 +437,19 @@ export const guideCopy = byLocale(
     ctaWorkspace: 'ESPACIO',
     copyLabel: 'Copiar al portapapeles',
     copiedLabel: 'Copiado',
+    tryNow: {
+      num: '00',
+      id: 'try',
+      title: 'Prueba isoPulse en 30 segundos (Prueba local rápida)',
+      lead: 'Un único comando efímero docker run --rm levanta todo el stack — Visor 3D, Editor 2D, Portal de Docs y los conectores de telemetría real — con una cuenta admin local. No necesitas compose ni configurar volúmenes, y al pulsar Ctrl+C el contenedor se detiene y se limpia automáticamente.',
+      commandLabel: 'PRUEBA EFÍMERA EN UNA LÍNEA',
+      pills: [
+        ['URL', 'http://localhost:4321'],
+        ['LOGIN', 'admin / isopulse-demo'],
+        ['CLEANUP', '--rm (efímero)'],
+      ],
+      note: '¿Listo para conservar tus datos? Continúa con la Sección 01 (personal) o la Sección 02 (multi-usuario) más abajo y monta un volumen /app/data para persistir.',
+    },
     sections: {
       solo: {
         num: '01',

@@ -5,6 +5,7 @@ import PublicNavbar from './PublicNavbar.astro';
 import { readCmsState, shouldUsePublicDemoDb } from '../core/cms/store';
 import { landingCopy, localizePath, type Locale } from '../core/i18n';
 import { guideCopy } from '../core/i18n/app';
+import { changelogCopy } from '../core/i18n/changelog';
 
 interface Props {
   canonicalPath?: string;
@@ -605,6 +606,7 @@ const quickstartSnippet = `services:
           <a href={localizePath('/viewer', locale)} class="hover:text-[var(--text-primary)]">{copy.footer.viewer}</a>
           <a href={localizePath('/docs', locale)} class="hover:text-[var(--text-primary)]">{copy.footer.docs}</a>
           <a href={localizePath('/guide', locale)} class="hover:text-[var(--text-primary)]">{guideCopy[locale].navGuide}</a>
+          <a href={localizePath('/changelog', locale)} class="hover:text-[var(--text-primary)]">{changelogCopy[locale].navLabel}</a>
           <a href="/llms.txt" class="hover:text-[var(--text-primary)]">{copy.footer.llms}</a>
           <a href="/sitemap.xml" class="hover:text-[var(--text-primary)]">{copy.footer.sitemap}</a>
           <a href={REPO_URL} target="_blank" rel="noopener noreferrer" class="hover:text-[var(--text-primary)]">

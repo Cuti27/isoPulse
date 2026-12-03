@@ -20,6 +20,7 @@ import {
   type SelectionReticle,
 } from './NodeFactory';
 import { EdgeFlowSystem } from './EdgeFlowSystem';
+import { computeVisibleLabelIds, type ProjectedNodeLabel } from './labelDeclutter';
 import {
   ENGINE_THEMES,
   ISO_LAYOUT,
@@ -123,6 +124,26 @@ export class IsometricEngine {
   private readonly nodeTopologyById = new Map<string, TopologyNode>();
   private readonly nodeGroupById = new Map<string, string>();
   private readonly labelElements: HTMLElement[] = [];
+
+  private readonly labelProjectScratch = new THREE.Vector3();
+  private readonly projectedLabels: ProjectedNodeLabel[] = [];
+  private readonly projectedLabelPool: ProjectedNodeLabel[] = [];
+  private labelDeclutterDirty = true;
+  private labelDeclutterViewportWidth = 1;
+  private labelDeclutterViewportHeight = 1;
+  private lastLabelViewportWidth = 0;
+  private lastLabelViewportHeight = 0;
+  private lastLabelZoom = Number.NaN;
+  private lastLabelCameraX = Number.NaN;
+  private lastLabelCameraY = Number.NaN;
+  private lastLabelCameraZ = Number.NaN;
+  private lastLabelTargetX = Number.NaN;
+  private lastLabelTargetY = Number.NaN;
+  private lastLabelTargetZ = Number.NaN;
+  private lastLabelSelected: SelectedEntity = null;
+  private lastLabelHovered: SelectedEntity = null;
+  private lastLabelNodeCount = -1;
+  private lastLabelFilter: Set<string> | null | undefined;
 
   private readonly groupVisuals: GroupVisual[] = [];
   private readonly groupById = new Map<string, GroupVisual>();
@@ -395,6 +416,7 @@ export class IsometricEngine {
    */
   applyFilter(visibleNodeIds: Set<string> | null): void {
     this.visibleNodeIds = visibleNodeIds === null ? null : new Set(visibleNodeIds);
+    this.labelDeclutterDirty = true;
     const visibleSet = this.visibleNodeIds;
 
     for (const node of this.nodes) {
@@ -769,6 +791,7 @@ export class IsometricEngine {
         mesh.userData.nodeId = node.id;
         this.nodePickMeshes.push(mesh);
       }
+      visual.labelElement.style.transition = 'opacity 140ms ease-out';
       this.labelElements.push(visual.labelElement);
 
       layouts.set(node.id, {
@@ -1078,6 +1101,10 @@ export class IsometricEngine {
     const width = Math.max(1, this.container.clientWidth);
     const height = Math.max(1, this.container.clientHeight);
 
+    this.labelDeclutterViewportWidth = width;
+    this.labelDeclutterViewportHeight = height;
+    this.labelDeclutterDirty = true;
+
     this.renderer.setSize(width, height);
     this.labelRenderer.setSize(width, height);
 
@@ -1108,6 +1135,7 @@ export class IsometricEngine {
 
     this.controls.update();
     this.syncTelemetryState();
+    this.maybeUpdateNodeLabelDeclutter();
     this.edges.update(this.telemetry, delta);
     if (this.reticle.group.visible) this.updateReticleColor();
 
@@ -1162,6 +1190,7 @@ export class IsometricEngine {
 
     this.hovered = entity;
     this.hoveredEdgeIds = new Set(edgeIds);
+    this.labelDeclutterDirty = true;
     this.applyEmphasis();
     this.renderer.domElement.style.cursor = entity ? 'pointer' : '';
     if (!samePrimary) this.callbacks.onHover?.(entity);
@@ -1174,6 +1203,7 @@ export class IsometricEngine {
     }
 
     this.selected = entity;
+    this.labelDeclutterDirty = true;
     this.applyEmphasis();
     this.updateReticleTarget();
     if (notify) this.callbacks.onSelect?.(entity);
@@ -1249,6 +1279,122 @@ export class IsometricEngine {
     );
   }
 
+  /**
+   * Cheap per-frame dirty check: idle frames skip label projection entirely,
+   * while camera, viewport, selection, hover and filter changes re-evaluate.
+   */
+  private maybeUpdateNodeLabelDeclutter(): void {
+    const camera = this.camera;
+    const target = this.controls.target;
+    const needsUpdate =
+      this.labelDeclutterDirty ||
+      this.lastLabelViewportWidth !== this.labelDeclutterViewportWidth ||
+      this.lastLabelViewportHeight !== this.labelDeclutterViewportHeight ||
+      this.lastLabelZoom !== camera.zoom ||
+      this.lastLabelCameraX !== camera.position.x ||
+      this.lastLabelCameraY !== camera.position.y ||
+      this.lastLabelCameraZ !== camera.position.z ||
+      this.lastLabelTargetX !== target.x ||
+      this.lastLabelTargetY !== target.y ||
+      this.lastLabelTargetZ !== target.z ||
+      this.lastLabelSelected !== this.selected ||
+      this.lastLabelHovered !== this.hovered ||
+      this.lastLabelNodeCount !== this.nodes.length ||
+      this.lastLabelFilter !== this.visibleNodeIds;
+
+    if (!needsUpdate) return;
+
+    this.updateNodeLabelDeclutter();
+
+    this.labelDeclutterDirty = false;
+    this.lastLabelViewportWidth = this.labelDeclutterViewportWidth;
+    this.lastLabelViewportHeight = this.labelDeclutterViewportHeight;
+    this.lastLabelZoom = camera.zoom;
+    this.lastLabelCameraX = camera.position.x;
+    this.lastLabelCameraY = camera.position.y;
+    this.lastLabelCameraZ = camera.position.z;
+    this.lastLabelTargetX = target.x;
+    this.lastLabelTargetY = target.y;
+    this.lastLabelTargetZ = target.z;
+    this.lastLabelSelected = this.selected;
+    this.lastLabelHovered = this.hovered;
+    this.lastLabelNodeCount = this.nodes.length;
+    this.lastLabelFilter = this.visibleNodeIds;
+  }
+
+  /**
+   * Projects every filter-visible node label to screen space and applies the
+   * pure decluttering policy. Nodes hidden by topology filters are skipped so
+   * their `display: none` state is never fought over.
+   */
+  private updateNodeLabelDeclutter(): void {
+    const viewportWidth = this.labelDeclutterViewportWidth;
+    const viewportHeight = this.labelDeclutterViewportHeight;
+    const projectedHeight = Math.max(1, this.camera.top - this.camera.bottom);
+    const pxPerWorldUnit = (viewportHeight * this.camera.zoom) / projectedHeight;
+
+    const selectedNodeId = this.selected?.kind === 'node' ? this.selected.id : null;
+    const hoveredNodeId = this.hovered?.kind === 'node' ? this.hovered.id : null;
+
+    this.camera.updateMatrixWorld();
+
+    const labels = this.projectedLabels;
+    labels.length = 0;
+    let poolIndex = 0;
+
+    for (const node of this.nodes) {
+      if (!node.group.visible) continue;
+
+      node.labelObject.getWorldPosition(this.labelProjectScratch);
+      this.labelProjectScratch.project(this.camera);
+
+      const measuredWidth = node.labelElement.offsetWidth;
+      const measuredHeight = node.labelElement.offsetHeight;
+      const status = this.nodeStatuses.get(node.id) ?? 'unknown';
+
+      let projected = this.projectedLabelPool[poolIndex];
+      if (projected === undefined) {
+        projected = {
+          id: node.id,
+          screenX: 0,
+          screenY: 0,
+          width: 0,
+          height: 0,
+          isSelected: false,
+          isHovered: false,
+          isAlert: false,
+        };
+        this.projectedLabelPool.push(projected);
+      }
+
+      projected.id = node.id;
+      projected.screenX = ((this.labelProjectScratch.x + 1) / 2) * viewportWidth;
+      projected.screenY = ((1 - this.labelProjectScratch.y) / 2) * viewportHeight;
+      projected.width =
+        measuredWidth > 0 ? measuredWidth : (node.labelElement.textContent?.length ?? 0) * 6.6 + 14;
+      projected.height = measuredHeight > 0 ? measuredHeight : 18;
+      projected.isSelected = node.id === selectedNodeId;
+      projected.isHovered = node.id === hoveredNodeId;
+      projected.isAlert = status === 'down' || status === 'degraded';
+
+      labels.push(projected);
+      poolIndex++;
+    }
+
+    const visibleIds = computeVisibleLabelIds(labels, {
+      viewportWidth,
+      viewportHeight,
+      pxPerWorldUnit,
+    });
+
+    for (const node of this.nodes) {
+      if (!node.group.visible) continue;
+      const visible = visibleIds.has(node.id);
+      node.labelElement.style.opacity = visible ? '1' : '0';
+      node.labelElement.style.visibility = visible ? 'visible' : 'hidden';
+    }
+  }
+
   private syncTelemetryState(): void {
     for (const node of this.nodes) {
       const status: NodeVisualStatus =
@@ -1257,6 +1403,7 @@ export class IsometricEngine {
 
       this.nodeStatuses.set(node.id, status);
       node.setStatus(status);
+      this.labelDeclutterDirty = true;
 
       if (this.selected?.kind === 'node' && this.selected.id === node.id) {
         this.updateReticleColor();

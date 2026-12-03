@@ -184,6 +184,7 @@ const jsonLdList = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
           if (stripped.startsWith('/cms')) return 'ISOPULSE // EDITOR';
           if (stripped.startsWith('/workspace')) return 'ISOPULSE // WORKSPACE';
           if (stripped.startsWith('/guide')) return 'ISOPULSE // GUIDE';
+          if (stripped.startsWith('/changelog')) return 'ISOPULSE // CHANGELOG';
           if (stripped.startsWith('/landing')) return 'ISOPULSE // OVERVIEW';
           return 'ISOPULSE // HOME';
         }

@@ -7,15 +7,17 @@ import {
   type Locale,
 } from '../core/i18n';
 import { guideCopy } from '../core/i18n/app';
+import { changelogCopy } from '../core/i18n/changelog';
 
 interface Props {
-  active: 'overview' | 'guide';
+  active: 'overview' | 'guide' | 'changelog';
   locale: Locale;
 }
 
 const { active, locale } = Astro.props;
 const copy = landingCopy[locale];
 const gCopy = guideCopy[locale];
+const cCopy = changelogCopy[locale];
 const REPO_URL = 'https://github.com/cuti27/isoPulse';
 ---
 
@@ -68,6 +70,21 @@ const REPO_URL = 'https://github.com/cuti27/isoPulse';
         )
       }
       {gCopy.navGuide}
+    </a>
+    <a
+      href={localizePath('/changelog', locale)}
+      aria-current={active === 'changelog' ? 'page' : undefined}
+      class:list={[
+        'flex items-center gap-1.5 transition-colors duration-[120ms] ease-out',
+        active === 'changelog' ? 'text-[var(--text-primary)]' : 'hover:text-[var(--text-primary)]',
+      ]}
+    >
+      {
+        active === 'changelog' && (
+          <span class="h-1 w-1 rounded-full bg-[var(--brand-primary)]" aria-hidden="true" />
+        )
+      }
+      {cCopy.navLabel}
     </a>
     <a
       href={localizePath('/workspace', locale)}

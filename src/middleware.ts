@@ -109,7 +109,11 @@ async function handleRequest(context: APIContext, next: MiddlewareNext): Promise
   if (!isApiRoute && (method === 'GET' || method === 'HEAD')) {
     const candidateRoute = locale === null ? normalizedPath : strippedPath;
     const isPubliclyNegotiable =
-      candidateRoute === '/guide' || publicLanding || !isAuthEnabled() || isPublicReadEnabled();
+      candidateRoute === '/guide' ||
+      candidateRoute === '/changelog' ||
+      publicLanding ||
+      !isAuthEnabled() ||
+      isPublicReadEnabled();
     if (
       isPublicMarkdownRoute(candidateRoute) &&
       isPubliclyNegotiable &&
@@ -263,7 +267,13 @@ async function handleRequest(context: APIContext, next: MiddlewareNext): Promise
   }
 
   // Public marketing landing page remains reachable even when ISOPULSE_PUBLIC_READ=false
-  if (publicLanding && (routePath === '/' || routePath === '/landing' || routePath === '/guide')) {
+  if (
+    publicLanding &&
+    (routePath === '/' ||
+      routePath === '/landing' ||
+      routePath === '/guide' ||
+      routePath === '/changelog')
+  ) {
     return render();
   }
 

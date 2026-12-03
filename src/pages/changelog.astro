@@ -1,0 +1,192 @@
+---
+import Layout from '../layouts/Layout.astro';
+import PublicNavbar from '../components/PublicNavbar.astro';
+import { landingCopy, localizePath, type Locale } from '../core/i18n';
+import { changelogCopy } from '../core/i18n/changelog';
+import { guideCopy } from '../core/i18n/app';
+
+export const prerender = false;
+
+const locale: Locale = Astro.locals.locale ?? 'en';
+const copy = changelogCopy[locale];
+const lCopy = landingCopy[locale];
+const gCopy = guideCopy[locale];
+
+const SITE_URL = 'https://isopulse.cutillaslab.xyz';
+const REPO_URL = 'https://github.com/cuti27/isoPulse';
+const localizedChangelogUrl = `${SITE_URL}${localizePath('/changelog', locale)}`;
+
+const collectionPageSchema = {
+  '@context': 'https://schema.org',
+  '@type': 'CollectionPage',
+  name: copy.metaTitle,
+  description: copy.metaDescription,
+  inLanguage: locale,
+  url: localizedChangelogUrl,
+  author: {
+    '@type': 'Person',
+    name: 'Cuti27',
+    url: 'https://github.com/cuti27',
+  },
+  about: {
+    '@type': 'SoftwareApplication',
+    name: 'isoPulse',
+    url: SITE_URL,
+  },
+  hasPart: copy.releases.map((release) => ({
+    '@type': 'TechArticle',
+    headline: `${release.version} — ${release.title}`,
+    description: release.summary,
+    datePublished: release.date,
+    inLanguage: locale,
+    url: `${localizedChangelogUrl}#${release.version}`,
+    author: {
+      '@type': 'Person',
+      name: 'Cuti27',
+      url: 'https://github.com/cuti27',
+    },
+  })),
+};
+---
+
+<Layout
+  title={copy.metaTitle}
+  description={copy.metaDescription}
+  canonicalPath="/changelog"
+  jsonLd={collectionPageSchema}
+  allowScroll={true}
+>
+  <div
+    class="min-h-dvh w-full bg-[var(--bg-canvas)] text-[var(--text-primary)]"
+    style="background-image: linear-gradient(to right, color-mix(in srgb, var(--border-subtle) 32%, transparent) 1px, transparent 1px), linear-gradient(to bottom, color-mix(in srgb, var(--border-subtle) 32%, transparent) 1px, transparent 1px); background-size: 32px 32px;"
+  >
+    <!-- Shared Public Navbar -->
+    <PublicNavbar active="changelog" locale={locale} />
+
+    <div class="mx-auto grid w-full max-w-[1100px] grid-cols-1 gap-8 px-4 py-10 sm:px-6">
+      <main class="min-w-0 space-y-10">
+        <header class="border-b border-[var(--border-subtle)] pb-8">
+          <p class="font-mono-tech text-[10px] uppercase tracking-[0.12em] text-[var(--brand-primary)]">
+            {copy.kicker}
+          </p>
+          <h1
+            class="mt-2 text-[28px] font-medium tracking-[-0.02em] text-[var(--text-primary)] sm:text-[36px]"
+          >
+            {copy.title}
+          </h1>
+          <p class="mt-2.5 max-w-2xl text-[14px] leading-[1.6] text-[var(--text-secondary)]">
+            {copy.subtitle}
+          </p>
+        </header>
+
+        <!-- Release timeline -->
+        <ol class="relative space-y-6 border-l border-[var(--border-subtle)] pl-5 sm:pl-7">
+          {
+            copy.releases.map((release, index) => (
+              <li id={release.version} class="scroll-mt-14">
+                <span
+                  class="absolute -left-[3.5px] mt-5 h-[6px] w-[6px] rounded-full border border-[var(--brand-primary)] bg-[var(--bg-canvas)]"
+                  aria-hidden="true"
+                />
+                <article class="rounded-sm border border-[var(--border-subtle)] bg-[var(--bg-panel)]">
+                  <div class="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-[var(--border-subtle)] px-4 py-3 sm:px-5">
+                    <span class="rounded-[2px] bg-[var(--brand-primary)] px-2 py-0.5 font-mono-tech text-[11px] font-medium text-[var(--bg-canvas)]">
+                      {release.version}
+                    </span>
+                    <time
+                      datetime={release.date}
+                      class="font-mono-tech text-[10px] uppercase tracking-[0.08em] text-[var(--text-muted)]"
+                    >
+                      {release.date}
+                    </time>
+                    <div class="flex flex-wrap items-center gap-1.5">
+                      {release.categories.map((category) => (
+                        <span class="rounded-[2px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-1.5 py-0.5 font-mono-tech text-[9px] font-medium uppercase tracking-[0.08em] text-[var(--brand-primary)]">
+                          {category}
+                        </span>
+                      ))}
+                    </div>
+                    {index === 0 && (
+                      <span class="ml-auto font-mono-tech text-[9px] uppercase tracking-[0.1em] text-[var(--text-muted)]">
+                        {copy.latestLabel}
+                      </span>
+                    )}
+                  </div>
+
+                  <div class="space-y-3 px-4 py-4 sm:px-5 sm:py-5">
+                    <h2 class="text-[18px] font-medium text-[var(--text-primary)]">
+                      {release.title}
+                    </h2>
+                    <p class="max-w-3xl text-[13.5px] leading-[1.6] text-[var(--text-secondary)]">
+                      {release.summary}
+                    </p>
+                    <div class="border-t border-[var(--border-subtle)] pt-3">
+                      <p class="font-mono-tech text-[9.5px] uppercase tracking-[0.1em] text-[var(--text-muted)]">
+                        {copy.highlightsLabel}
+                      </p>
+                      <ul class="mt-2 space-y-2">
+                        {release.highlights.map((highlight) => (
+                          <li class="flex items-start gap-2.5 text-[12.5px] leading-[1.55] text-[var(--text-secondary)]">
+                            <span
+                              class="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--brand-primary)]"
+                              aria-hidden="true"
+                            />
+                            <span>{highlight}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  </div>
+                </article>
+              </li>
+            ))
+          }
+        </ol>
+      </main>
+    </div>
+
+    <!-- Footer -->
+    <footer class="border-t border-[var(--border-subtle)] bg-[var(--bg-panel-translucent)]">
+      <div
+        class="mx-auto flex w-full max-w-[1100px] flex-col items-start justify-between gap-3 px-4 py-4 font-mono-tech text-[10px] uppercase tracking-[0.08em] text-[var(--text-muted)] sm:flex-row sm:items-center sm:px-6"
+      >
+        <span>{lCopy.footer.copyright}</span>
+        <div class="flex flex-wrap items-center gap-4">
+          <a href={localizePath('/', locale)} class="hover:text-[var(--text-primary)]">
+            {lCopy.nav.overview}
+          </a>
+          <a href={localizePath('/guide', locale)} class="hover:text-[var(--text-primary)]">
+            {gCopy.navGuide}
+          </a>
+          <a
+            href={localizePath('/changelog', locale)}
+            aria-current="page"
+            class="text-[var(--text-primary)]"
+          >
+            {copy.navLabel}
+          </a>
+          <a href={localizePath('/workspace', locale)} class="hover:text-[var(--text-primary)]">
+            {lCopy.footer.workspace}
+          </a>
+          <a href={localizePath('/viewer', locale)} class="hover:text-[var(--text-primary)]">
+            {lCopy.footer.viewer}
+          </a>
+          <a href={localizePath('/docs', locale)} class="hover:text-[var(--text-primary)]">
+            {lCopy.footer.docs}
+          </a>
+          <a href="/llms.txt" class="hover:text-[var(--text-primary)]">
+            {lCopy.footer.llms}
+          </a>
+          <a
+            href={REPO_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="hover:text-[var(--text-primary)]"
+          >
+            {lCopy.footer.github}
+          </a>
+        </div>
+      </div>
+    </footer>
+  </div>
+</Layout>

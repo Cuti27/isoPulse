@@ -6,6 +6,7 @@
 
 - **Live Demo:** [isopulse.cutillaslab.xyz](https://isopulse.cutillaslab.xyz)
 - **Interactive Guide:** [`/en/guide`](https://isopulse.cutillaslab.xyz/en/guide) · [`/es/guide`](https://isopulse.cutillaslab.xyz/es/guide)
+- **Changelog:** [`/en/changelog`](https://isopulse.cutillaslab.xyz/en/changelog) · [`/es/changelog`](https://isopulse.cutillaslab.xyz/es/changelog)
 - **Container Image:** `ghcr.io/cuti27/isopulse:latest`
 - **License:** [Apache-2.0](./LICENSE) (© Cuti27)
 
@@ -40,6 +41,16 @@
 ---
 
 ## Quickstart with Docker
+
+### Try in 30 Seconds (Ephemeral Local Test)
+
+Paste one command to boot the full stack — 3D Viewer, 2D Editor, Docs Portal, and real telemetry connectors — with a local admin account. No compose file or volume setup needed, and `Ctrl+C` stops the container and cleans up automatically:
+
+```bash
+docker run --rm -p 4321:4321 -e ISOPULSE_AUTH_ENABLED=true -e ISOPULSE_ADMIN_USER=admin -e ISOPULSE_ADMIN_PASSWORD=isopulse-demo ghcr.io/cuti27/isopulse:latest
+```
+
+Open **http://localhost:4321** and sign in with **`admin` / `isopulse-demo`**. When you are ready to persist data, use Option 1 or Option 2 below with an `/app/data` volume.
 
 ### Option 1 — Solo Mode (No Login, Private Network)
 
@@ -124,6 +135,7 @@ All user-facing routes are localized under `/en/...` and `/es/...` (unprefixed U
 | :------------- | :---------------------------------------------------------------------------------------------- |
 | `/`            | Public SEO/GEO landing (when `ISOPULSE_PUBLIC_LANDING=true`) or workspace launcher              |
 | `/guide`       | Setup, deployment profiles, usability manual, and telemetry provider reference                  |
+| `/changelog`   | Release notes and version history                                                               |
 | `/workspace`   | Module launcher with session status and quick links to Viewer, Docs, and Editor                 |
 | `/viewer`      | 3D isometric topology viewer with live/simulated telemetry, filters, and inspector              |
 | `/docs`        | Living Markdown documentation and runbooks portal with synchronized 3D preview                  |

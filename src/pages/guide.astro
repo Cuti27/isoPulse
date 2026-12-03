@@ -10,6 +10,7 @@ const locale: Locale = Astro.locals.locale ?? 'en';
 const copy = guideCopy[locale];
 const lCopy = landingCopy[locale];
 const { solo, team, editor, organization, viewer, docs, providers, reference, mcp } = copy.sections;
+const { tryNow } = copy;
 
 const SITE_URL = 'https://isopulse.cutillaslab.xyz';
 const REPO_URL = 'https://github.com/cuti27/isoPulse';
@@ -35,6 +36,7 @@ const techArticleSchema = {
 };
 
 const toc = [
+  { num: tryNow.num, id: tryNow.id, title: tryNow.title },
   { num: solo.num, id: solo.id, title: solo.title },
   { num: team.num, id: team.id, title: team.title },
   { num: editor.num, id: editor.id, title: editor.title },
@@ -62,6 +64,8 @@ volumes:
   isopulse-data:`;
 
 const soloDockerRun = `docker run -d --name isopulse --restart unless-stopped -p 4321:4321 -v isopulse-data:/app/data -e ISOPULSE_PUBLIC_LANDING=false -e ISOPULSE_AUTH_ENABLED=false ghcr.io/cuti27/isopulse:latest`;
+
+const tryNowDockerRun = `docker run --rm -p 4321:4321 -e ISOPULSE_AUTH_ENABLED=true -e ISOPULSE_ADMIN_USER=admin -e ISOPULSE_ADMIN_PASSWORD=isopulse-demo ghcr.io/cuti27/isopulse:latest`;
 
 const secretGenCmd = `openssl rand -hex 32`;
 
@@ -170,6 +174,68 @@ volumes:
             {copy.subtitle}
           </p>
         </header>
+
+        <!-- 00 Try in 30 Seconds -->
+        <section id={tryNow.id} class="scroll-mt-14">
+          <div class="overflow-hidden rounded-sm border-2 border-[var(--brand-primary)] bg-[var(--bg-panel)]">
+            <div class="flex flex-wrap items-center gap-2.5 border-b border-[var(--brand-primary)] bg-[var(--brand-primary)] px-4 py-2.5">
+              <span class="rounded-[2px] border border-[var(--bg-canvas)] px-2 py-0.5 font-mono-tech text-[10px] font-medium text-[var(--bg-canvas)]">
+                {tryNow.num}
+              </span>
+              <h2 class="text-[17px] font-medium leading-snug text-[var(--bg-canvas)] sm:text-[19px]">
+                {tryNow.title}
+              </h2>
+            </div>
+            <div class="space-y-4 p-4 sm:p-5">
+              <p class="max-w-3xl text-[13.5px] leading-[1.6] text-[var(--text-secondary)]">
+                {tryNow.lead}
+              </p>
+
+              <!-- Copyable one-liner docker run -->
+              <div>
+                <p class="mb-1.5 font-mono-tech text-[10px] uppercase tracking-[0.1em] text-[var(--brand-primary)]">
+                  {tryNow.commandLabel}
+                </p>
+                <div class="relative flex items-center rounded-sm border border-[var(--brand-primary)] bg-[var(--bg-canvas)]">
+                  <code class="block w-full overflow-x-auto whitespace-nowrap px-3.5 py-3 pr-11 font-mono-tech text-[11.5px] text-[var(--text-primary)]">{tryNowDockerRun}</code>
+                  <button
+                    type="button"
+                    data-copy={tryNowDockerRun}
+                    data-copy-label={copy.copyLabel}
+                    data-copied-label={copy.copiedLabel}
+                    aria-label={copy.copyLabel}
+                    title={copy.copyLabel}
+                    class="guide-copy-btn absolute right-1.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-sm border border-[var(--border-subtle)] bg-[var(--bg-panel)] text-[var(--text-secondary)] transition-colors duration-[120ms] hover:border-[var(--brand-primary)] hover:text-[var(--brand-primary)]"
+                  >
+                    <svg class="copy-icon-idle h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                    </svg>
+                    <svg class="copy-icon-done hidden h-3.5 w-3.5 text-[var(--brand-primary)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <polyline points="20 6 9 17 4 12"></polyline>
+                    </svg>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Mono-tech info pills -->
+              <div class="flex flex-wrap gap-2">
+                {
+                  tryNow.pills.map(([label, value]) => (
+                    <span class="inline-flex items-center gap-1.5 rounded-[2px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 font-mono-tech text-[10.5px] uppercase tracking-[0.06em] text-[var(--text-secondary)]">
+                      <span class="font-medium text-[var(--brand-primary)]">{label}:</span>
+                      <span class="normal-case tracking-normal">{value}</span>
+                    </span>
+                  ))
+                }
+              </div>
+
+              <p class="rounded-sm border border-[var(--border-subtle)] border-l-2 border-l-[var(--brand-primary)] bg-[var(--bg-elevated)]/40 px-3.5 py-2.5 text-[12.5px] leading-[1.55] text-[var(--text-secondary)]">
+                {tryNow.note}
+              </p>
+            </div>
+          </div>
+        </section>
 
         <!-- 01 Solo Mode Quickstart -->
         <section id={solo.id} class="scroll-mt-14 space-y-4">
@@ -808,6 +874,7 @@ volumes:
           <a href={localizePath('/workspace', locale)} class="hover:text-[var(--text-primary)]">{lCopy.footer.workspace}</a>
           <a href={localizePath('/viewer', locale)} class="hover:text-[var(--text-primary)]">{lCopy.footer.viewer}</a>
           <a href={localizePath('/docs', locale)} class="hover:text-[var(--text-primary)]">{lCopy.footer.docs}</a>
+          <a href={localizePath('/changelog', locale)} class="hover:text-[var(--text-primary)]">CHANGELOG</a>
           <a href="/llms.txt" class="hover:text-[var(--text-primary)]">{lCopy.footer.llms}</a>
           <a href={REPO_URL} target="_blank" rel="noopener noreferrer" class="hover:text-[var(--text-primary)]">
             {lCopy.footer.github}

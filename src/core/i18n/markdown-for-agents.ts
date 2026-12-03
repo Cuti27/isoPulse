@@ -1,5 +1,6 @@
 import { landingCopy, localizePath, type Locale } from './index';
 import { guideCopy, mcpClientConfig } from './guide';
+import { changelogCopy } from './changelog';
 
 const SITE_URL = (process.env.ISOPULSE_SITE_URL || 'https://isopulse.cutillaslab.xyz').replace(
   /\/+$/,
@@ -7,10 +8,15 @@ const SITE_URL = (process.env.ISOPULSE_SITE_URL || 'https://isopulse.cutillaslab
 );
 const REPO_URL = 'https://github.com/cuti27/isoPulse';
 
-export type PublicMarkdownRoute = '/' | '/landing' | '/guide';
+export type PublicMarkdownRoute = '/' | '/landing' | '/guide' | '/changelog';
 
 export function isPublicMarkdownRoute(routePath: string): routePath is PublicMarkdownRoute {
-  return routePath === '/' || routePath === '/landing' || routePath === '/guide';
+  return (
+    routePath === '/' ||
+    routePath === '/landing' ||
+    routePath === '/guide' ||
+    routePath === '/changelog'
+  );
 }
 
 function parseQuality(params: string[]): number {
@@ -292,6 +298,40 @@ export function renderGuideMarkdown(locale: Locale): string {
   return lines.join('\n');
 }
 
+export function renderChangelogMarkdown(locale: Locale): string {
+  const copy = changelogCopy[locale];
+  const canonicalUrl = `${SITE_URL}${localizePath('/changelog', locale)}`;
+
+  const lines: string[] = [
+    `# ${copy.title}`,
+    '',
+    `> ${copy.subtitle}`,
+    '',
+    `- **Canonical URL:** ${canonicalUrl}`,
+    `- **Repository:** ${REPO_URL}`,
+    `- **License:** Apache-2.0 (Cuti27)`,
+    '',
+  ];
+
+  for (const release of copy.releases) {
+    lines.push(
+      `## ${release.version} — ${release.title}`,
+      '',
+      `- **Release date:** ${release.date}`,
+      `- **Categories:** ${release.categories.join(', ')}`,
+      '',
+      release.summary,
+      '',
+    );
+    for (const highlight of release.highlights) {
+      lines.push(`- ${highlight}`);
+    }
+    lines.push('');
+  }
+
+  return lines.join('\n');
+}
+
 export function buildAgentDiscoveryLinks(locale: Locale): string {
   const guidePath = localizePath('/guide', locale);
   return [
@@ -306,9 +346,15 @@ export function buildPublicMarkdownResponse(
   locale: Locale,
   method: string,
 ): Response {
-  const canonicalPath = routePath === '/guide' ? '/guide' : '/';
+  const canonicalPath =
+    routePath === '/guide' ? '/guide' : routePath === '/changelog' ? '/changelog' : '/';
   const canonicalUrl = `${SITE_URL}${localizePath(canonicalPath, locale)}`;
-  const body = routePath === '/guide' ? renderGuideMarkdown(locale) : renderLandingMarkdown(locale);
+  const body =
+    routePath === '/guide'
+      ? renderGuideMarkdown(locale)
+      : routePath === '/changelog'
+        ? renderChangelogMarkdown(locale)
+        : renderLandingMarkdown(locale);
   const estimatedTokens = Math.max(1, Math.ceil(body.length / 4));
   const links = `<${canonicalUrl}>; rel="canonical", ${buildAgentDiscoveryLinks(locale)}`;
 
