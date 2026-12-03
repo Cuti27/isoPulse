@@ -410,6 +410,27 @@ export class IsometricEngine {
   }
 
   /**
+   * Centers the isometric camera on a specific visible node and ensures a
+   * comfortable zoom level so its geometry and label are clearly readable.
+   */
+  focusNode(nodeId: string): void {
+    const visual = this.nodeById.get(nodeId);
+    if (!visual || !visual.group.visible) return;
+
+    const center = new THREE.Vector3(visual.group.position.x, 0, visual.group.position.z);
+    this.controls.target.copy(center);
+    this.camera.position.copy(center).add(CAMERA_OFFSET);
+    this.camera.zoom = THREE.MathUtils.clamp(
+      Math.max(this.camera.zoom, 1.35),
+      this.controls.minZoom,
+      this.controls.maxZoom,
+    );
+    this.camera.updateProjectionMatrix();
+    this.camera.lookAt(center);
+    this.controls.update();
+  }
+
+  /**
    * Live filter for nodes, groups and links. `null` restores the full view.
    * Groups disappear when none of their nodes survive the filter, and large
    * groups visually shrink-to-fit around their visible child nodes while filtered.

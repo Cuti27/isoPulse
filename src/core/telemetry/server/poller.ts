@@ -1,6 +1,7 @@
 import { isIP } from 'node:net';
 import type { NodeMetricUpdate, NodeProbeBinding, TelemetryBatch, TopologySchema } from '../types';
 import { propagateGraphTelemetry } from '../propagator';
+import { recordMetricsHistory } from './history';
 import {
   MAX_CONCURRENCY,
   probeNodeTarget,
@@ -410,6 +411,7 @@ export async function collectLiveTelemetryBatch(topology: TopologySchema): Promi
 
   const nodes = Array.from(updatesByNode.values());
   const generatedAt = Date.now();
+  recordMetricsHistory(nodes, generatedAt);
 
   return {
     nodes,

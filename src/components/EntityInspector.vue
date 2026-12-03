@@ -4,6 +4,7 @@ import { getClientLocaleFromLocation, localizePath } from '../core/i18n';
 import { viewerAppCopy } from '../core/i18n/app';
 import type { CategoryDimension, CmsCategory, CmsProject } from '../core/cms/types';
 import { renderMarkdown } from '../core/cms/markdown';
+import MetricSparkline from './MetricSparkline.vue';
 import type {
   MetricOrigin,
   NodeStatus,
@@ -42,6 +43,8 @@ type InspectorTab = 'telemetry' | 'docs';
 
 const locale = getClientLocaleFromLocation();
 const copy = viewerAppCopy[locale].inspector;
+
+const sparklineCopy = viewerAppCopy[locale].sparkline;
 
 const activeTab = ref<InspectorTab>('telemetry');
 const expandedProjectIds = ref<string[]>([]);
@@ -487,6 +490,172 @@ watch(
   },
 );
 
+interface HistoryPoint {
+  ts: number;
+  cpu?: number;
+  latencyMs?: number;
+  rps?: number;
+  status?: string;
+}
+
+const HISTORY_REFRESH_MS = 30_000;
+
+const historyPoints = ref<HistoryPoint[]>([]);
+const historyLoading = ref(false);
+
+let historyAbort: AbortController | null = null;
+let historyTimer: ReturnType<typeof setInterval> | null = null;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
+function isUnknownArray(value: unknown): value is unknown[] {
+  return Array.isArray(value);
+}
+
+function parseHistoryPoint(value: unknown): HistoryPoint | null {
+  if (!isRecord(value) || !isFiniteNumber(value.ts)) return null;
+  const point: HistoryPoint = { ts: value.ts };
+  if (isFiniteNumber(value.cpu)) point.cpu = value.cpu;
+  if (isFiniteNumber(value.latencyMs)) point.latencyMs = value.latencyMs;
+  if (isFiniteNumber(value.rps)) point.rps = value.rps;
+  if (typeof value.status === 'string') point.status = value.status;
+  return point;
+}
+
+function parseHistoryPoints(value: unknown): HistoryPoint[] | null {
+  if (!isRecord(value) || !isUnknownArray(value.points)) return null;
+  const points: HistoryPoint[] = [];
+  for (const rawPoint of value.points) {
+    const point = parseHistoryPoint(rawPoint);
+    if (point !== null) points.push(point);
+  }
+  return points;
+}
+
+function historyValues(
+  points: readonly HistoryPoint[],
+  key: 'cpu' | 'latencyMs' | 'rps',
+): number[] {
+  const values: number[] = [];
+  for (const point of points) {
+    const value = point[key];
+    if (value !== undefined && Number.isFinite(value)) values.push(value);
+  }
+  return values;
+}
+
+const cpuValues = computed<number[]>(() => historyValues(historyPoints.value, 'cpu'));
+const latencyValues = computed<number[]>(() => historyValues(historyPoints.value, 'latencyMs'));
+const rpsValues = computed<number[]>(() => historyValues(historyPoints.value, 'rps'));
+
+interface SparklineSeries {
+  key: string;
+  label: string;
+  unit: string;
+  values: number[];
+  color: string;
+  decimals: number;
+}
+
+const trendSeries = computed<SparklineSeries[]>(() => {
+  const series: SparklineSeries[] = [
+    {
+      key: 'cpu',
+      label: sparklineCopy.cpu,
+      unit: '%',
+      values: cpuValues.value,
+      color: 'var(--brand-primary)',
+      decimals: 1,
+    },
+    {
+      key: 'latency',
+      label: sparklineCopy.latency,
+      unit: 'ms',
+      values: latencyValues.value,
+      color: 'var(--status-degraded)',
+      decimals: 0,
+    },
+    {
+      key: 'rps',
+      label: sparklineCopy.rps,
+      unit: '',
+      values: rpsValues.value,
+      color: 'var(--status-healthy)',
+      decimals: 1,
+    },
+  ];
+  return series.filter((entry) => entry.values.length >= 2);
+});
+
+function stopHistory(): void {
+  historyAbort?.abort();
+  historyAbort = null;
+  if (historyTimer !== null) {
+    clearInterval(historyTimer);
+    historyTimer = null;
+  }
+  historyLoading.value = false;
+}
+
+async function loadHistory(nodeId: string, mode: TelemetryMode): Promise<void> {
+  historyAbort?.abort();
+  const controller = new AbortController();
+  historyAbort = controller;
+  historyLoading.value = true;
+
+  try {
+    const response = await fetch(
+      `/api/metrics/history?nodeId=${encodeURIComponent(nodeId)}&mode=${encodeURIComponent(mode)}`,
+      { headers: { accept: 'application/json' }, signal: controller.signal },
+    );
+    if (!response.ok) return;
+
+    const payload: unknown = await response.json();
+    const points = parseHistoryPoints(payload);
+    if (!controller.signal.aborted && points !== null) {
+      historyPoints.value = points;
+    }
+  } catch {
+    // A failed poll keeps the last successful series; the next tick retries.
+  } finally {
+    if (historyAbort === controller) {
+      historyAbort = null;
+      historyLoading.value = false;
+    }
+  }
+}
+
+function syncHistory(): void {
+  stopHistory();
+  historyPoints.value = [];
+  if (props.entity.kind !== 'node' || activeTab.value !== 'telemetry') return;
+
+  const nodeId = props.entity.id;
+  const mode = props.mode;
+  void loadHistory(nodeId, mode);
+  historyTimer = setInterval(() => {
+    void loadHistory(nodeId, mode);
+  }, HISTORY_REFRESH_MS);
+}
+
+watch(
+  [() => props.entity.kind, () => props.entity.id, activeTab, () => props.mode],
+  () => {
+    syncHistory();
+  },
+  { immediate: true },
+);
+
+onBeforeUnmount(() => {
+  stopHistory();
+});
+
 function handleClose(): void {
   emit('close');
 }
@@ -732,6 +901,34 @@ function handleClose(): void {
                 </p>
               </div>
             </div>
+          </section>
+
+          <section
+            v-if="trendSeries.length > 0 || !historyLoading"
+            class="border-t border-[var(--border-subtle)]"
+          >
+            <p
+              class="px-3 pt-2 pb-1.5 font-mono-tech text-[10px] uppercase tracking-[0.08em] text-[var(--text-secondary)]"
+            >
+              {{ sparklineCopy.title }}
+            </p>
+            <div v-if="trendSeries.length > 0" class="grid gap-1.5 px-3 pb-2">
+              <MetricSparkline
+                v-for="series in trendSeries"
+                :key="series.key"
+                :label="series.label"
+                :unit="series.unit"
+                :values="series.values"
+                :color="series.color"
+                :decimals="series.decimals"
+              />
+            </div>
+            <p
+              v-else
+              class="px-3 pb-2 font-mono-tech text-[10px] leading-[1.4] text-[var(--text-muted)]"
+            >
+              {{ sparklineCopy.collecting }}
+            </p>
           </section>
 
           <section v-if="metadataRows.length > 0" class="border-t border-[var(--border-subtle)]">
