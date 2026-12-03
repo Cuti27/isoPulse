@@ -186,6 +186,8 @@ test.describe('GDPR and internationalisation', () => {
     expect(sitemap.headers()['content-type']).toContain('xml');
     const sitemapText = await sitemap.text();
     expect(sitemapText).toContain('<urlset');
+    expect(sitemapText).toContain('xmlns:xhtml="http://www.w3.org/1999/xhtml"');
+    expect(sitemapText).toContain('hreflang="x-default"');
     expect(sitemapText).toContain('https://isopulse.cutillaslab.xyz/es/');
     expect(sitemapText).toContain('https://isopulse.cutillaslab.xyz/en/');
     expect(sitemapText).toContain('https://isopulse.cutillaslab.xyz/es/guide');
