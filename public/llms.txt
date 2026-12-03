@@ -37,7 +37,8 @@ All user-facing pages are served under `/en/...` and `/es/...` (root `/` redirec
 - `/en/workspace`, `/es/workspace` — Workspace launcher with live node/zone/project/runbook counts and quick access to Viewer, Docs, and Editor.
 - `/en/viewer`, `/es/viewer` — Full-screen interactive 3D isometric topology viewer (`LIVE` / `SIMULATE`, link layers, filters, incident simulator, and contextual inspector).
 - `/en/docs`, `/es/docs` — Full-screen infrastructure documentation & Markdown runbook portal with auto-filtered 3D mini-viewer.
-- `/en/guide`, `/es/guide` — Official product documentation: Docker/Swarm deployment, environment variables, telemetry connectors, RBAC auth, HTTP endpoints, and GDPR verification.
+- `/en/guide`, `/es/guide` — Official product documentation: 30-second Docker trial, Docker/Swarm deployment, environment variables, telemetry connectors, MCP server, RBAC auth, HTTP endpoints, and GDPR verification.
+- `/en/changelog`, `/es/changelog` — High-level product release timeline (supports `Accept: text/markdown`).
 - `/en/cms`, `/es/cms` — 2D CAD topology editor, projects & categories manager, admin `SOURCES` connector vault, and `ACCESS` user/audit log console.
 - `/en/login`, `/es/login` — Precision CAD sign-in page when `ISOPULSE_AUTH_ENABLED=true`.
 
