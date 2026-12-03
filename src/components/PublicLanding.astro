@@ -1,6 +1,7 @@
 ---
 import Layout from '../layouts/Layout.astro';
 import BrandMarquee from './BrandMarquee.astro';
+import LandingViewerShowcase from './LandingViewerShowcase.vue';
 import PublicNavbar from './PublicNavbar.astro';
 import { readCmsState, shouldUsePublicDemoDb } from '../core/cms/store';
 import { landingCopy, localizePath, type Locale } from '../core/i18n';
@@ -393,6 +394,32 @@ const quickstartSnippet = `services:
               </article>
             ))
           }
+        </div>
+      </section>
+
+      <!-- Interactive 3D Viewer Showcase -->
+      <section
+        id="interactive-demo"
+        class="scroll-mt-12 border-t border-[var(--border-subtle)] py-12"
+      >
+        <div class="mb-6">
+          <p class="font-mono-tech text-[10px] uppercase tracking-[0.12em] text-[var(--brand-primary)]">
+            {copy.showcase.kicker}
+          </p>
+          <h2 class="mt-1.5 text-[22px] font-medium tracking-[-0.01em] text-[var(--text-primary)]">
+            {copy.showcase.heading}
+          </h2>
+          <p class="mt-2 max-w-2xl text-[13px] leading-[1.5] text-[var(--text-secondary)]">
+            {copy.showcase.body}
+          </p>
+        </div>
+
+        <div class="min-w-0">
+          <LandingViewerShowcase
+            client:only="vue"
+            locale={locale}
+            fullViewerHref={localizePath('/viewer', locale)}
+          />
         </div>
       </section>
 

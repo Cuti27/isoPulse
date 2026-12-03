@@ -124,6 +124,10 @@ test.describe('GDPR and internationalisation', () => {
     expect(await page.locator('script[type="application/ld+json"]').count()).toBeGreaterThanOrEqual(
       2,
     );
+
+    await expect(
+      page.getByRole('heading', { name: 'Explora el motor 3D en vivo aquí mismo.' }),
+    ).toBeVisible();
   });
 
   test('language dropdown switches es -> en and persists the isopulse-lang cookie', async ({

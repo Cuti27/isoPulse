@@ -424,6 +424,11 @@ export const landingCopy = localizedCopy(
         },
       ],
     },
+    showcase: {
+      kicker: '02 // INTERACTIVE 3D PREVIEW',
+      heading: 'Explore the live 3D engine right here.',
+      body: 'Pan, zoom, click nodes, trigger a 5xx incident, or slice by project — powered by the exact same Three.js CAD engine as /viewer.',
+    },
     modules: {
       kicker: '02 // MODULES',
       heading: 'Explore the live demo',
@@ -577,6 +582,11 @@ export const landingCopy = localizedCopy(
           body: `Sin BD externa ni CDNs. SQLite WAL + Drizzle ORM, RBAC opcional <code class="${CODE_CLASS}">admin/editor/viewer</code>, auditoría y fuentes locales.`,
         },
       ],
+    },
+    showcase: {
+      kicker: '02 // PREVISUALIZACIÓN 3D INTERACTIVA',
+      heading: 'Explora el motor 3D en vivo aquí mismo.',
+      body: 'Mueve la cámara, haz zoom, pulsa nodos, simula una incidencia 5xx o filtra por proyecto — con el mismo motor Three.js CAD que /viewer.',
     },
     modules: {
       kicker: '02 // MÓDULOS',
