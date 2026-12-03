@@ -10,3 +10,10 @@ export type { SourceTestResult, TelemetrySourceWriteInput } from './sources-stor
 export { discoverZabbixHosts } from './connectors/zabbix';
 export { propagateGraphTelemetry } from '../propagator';
 export { collectLiveTelemetryBatch, testTelemetrySourceById } from './poller';
+export {
+  getNodeHistory,
+  getSimulatedNodeHistory,
+  recordMetricsHistory,
+  resetMetricsHistoryForTests,
+} from './history';
+export type { NodeHistoryPoint } from './history';

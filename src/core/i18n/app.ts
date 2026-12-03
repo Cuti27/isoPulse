@@ -9,6 +9,21 @@ export const viewerAppCopy = byLocale(
     hover: 'HOVER',
     hoverEmpty: 'Move over a node or link',
     fitView: 'FIT VIEW',
+    healthBar: {
+      healthy: 'OK',
+      degraded: 'DEGRADED',
+      down: 'DOWN',
+      tlsExpiring: 'TLS <14D',
+      focusIssueTitle: 'Click to focus affected node',
+      ariaLabel: 'Topology health summary',
+    },
+    sparkline: {
+      title: '1H TREND',
+      collecting: 'Collecting 1h samples...',
+      cpu: 'CPU',
+      latency: 'LATENCY',
+      rps: 'RPS',
+    },
     controls: {
       title: 'TELEMETRY SOURCES',
       online: 'ONLINE',
@@ -81,6 +96,21 @@ export const viewerAppCopy = byLocale(
     hover: 'CURSOR',
     hoverEmpty: 'Pasa sobre un nodo o enlace',
     fitView: 'AJUSTAR VISTA',
+    healthBar: {
+      healthy: 'OK',
+      degraded: 'DEGRADADOS',
+      down: 'CAÍDOS',
+      tlsExpiring: 'TLS <14D',
+      focusIssueTitle: 'Clic para enfocar nodo afectado',
+      ariaLabel: 'Resumen de salud de la topología',
+    },
+    sparkline: {
+      title: 'TENDENCIA 1H',
+      collecting: 'Recogiendo muestras de 1h...',
+      cpu: 'CPU',
+      latency: 'LATENCIA',
+      rps: 'RPS',
+    },
     controls: {
       title: 'FUENTES DE TELEMETRÍA',
       online: 'ACTIVAS',

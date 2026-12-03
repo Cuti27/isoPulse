@@ -54,6 +54,8 @@ test.describe('GDPR and internationalisation', () => {
       '/en/',
       '/es/guide',
       '/en/guide',
+      '/es/changelog',
+      '/en/changelog',
       '/es/workspace',
       '/es/viewer',
       '/es/docs',
@@ -122,6 +124,10 @@ test.describe('GDPR and internationalisation', () => {
     expect(await page.locator('script[type="application/ld+json"]').count()).toBeGreaterThanOrEqual(
       2,
     );
+
+    await expect(
+      page.getByRole('heading', { name: 'Explora el motor 3D en vivo aquí mismo.' }),
+    ).toBeVisible();
   });
 
   test('language dropdown switches es -> en and persists the isopulse-lang cookie', async ({
@@ -184,10 +190,14 @@ test.describe('GDPR and internationalisation', () => {
     expect(sitemap.headers()['content-type']).toContain('xml');
     const sitemapText = await sitemap.text();
     expect(sitemapText).toContain('<urlset');
+    expect(sitemapText).toContain('xmlns:xhtml="http://www.w3.org/1999/xhtml"');
+    expect(sitemapText).toContain('hreflang="x-default"');
     expect(sitemapText).toContain('https://isopulse.cutillaslab.xyz/es/');
     expect(sitemapText).toContain('https://isopulse.cutillaslab.xyz/en/');
     expect(sitemapText).toContain('https://isopulse.cutillaslab.xyz/es/guide');
     expect(sitemapText).toContain('https://isopulse.cutillaslab.xyz/en/guide');
+    expect(sitemapText).toContain('https://isopulse.cutillaslab.xyz/es/changelog');
+    expect(sitemapText).toContain('https://isopulse.cutillaslab.xyz/en/changelog');
     expect(sitemapText).toContain('https://isopulse.cutillaslab.xyz/llms.txt');
   });
 
@@ -210,6 +220,57 @@ test.describe('GDPR and internationalisation', () => {
     await expect(
       page.getByRole('heading', { name: 'Documentation & Self-Hosting Guide' }),
     ).toBeVisible();
+  });
+
+  test('public /changelog renders bilingual timeline with CollectionPage JSON-LD and locale switch', async ({
+    page,
+  }) => {
+    await page.goto('/es/changelog');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'es');
+    await expect(
+      page.getByRole('heading', { name: 'Registro de cambios', level: 1 }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'Copias cifradas portátiles y seguridad reforzada' }),
+    ).toBeVisible();
+
+    const jsonLdText = await page
+      .locator('script[type="application/ld+json"]')
+      .first()
+      .textContent();
+    expect(jsonLdText).toContain('CollectionPage');
+    expect(jsonLdText).toContain('Cuti27');
+
+    const languageSelect = page.locator('select[data-locale-select]');
+    await Promise.all([page.waitForURL(/\/en\/changelog$/), languageSelect.selectOption('en')]);
+
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await expect(page.getByRole('heading', { name: 'Changelog', level: 1 })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'Portable encrypted backups and hardened security' }),
+    ).toBeVisible();
+  });
+
+  test('public /changelog negotiates Markdown for Agents in both locales', async ({ request }) => {
+    const mdEs = await request.get('/es/changelog', {
+      headers: { Accept: 'text/markdown, text/html;q=0.8' },
+    });
+    expect(mdEs.status()).toBe(200);
+    expect(mdEs.headers()['content-type']).toContain('text/markdown');
+    expect(mdEs.headers()['vary']?.toLowerCase()).toContain('accept');
+    const mdEsBody = await mdEs.text();
+    expect(mdEsBody).toContain('# Registro de cambios');
+    expect(mdEsBody).toContain('v1.4');
+    expect(mdEsBody).not.toContain('<html');
+
+    const mdEn = await request.get('/en/changelog', {
+      headers: { Accept: 'text/markdown' },
+    });
+    expect(mdEn.status()).toBe(200);
+    expect(mdEn.headers()['content-type']).toContain('text/markdown');
+    const mdEnBody = await mdEn.text();
+    expect(mdEnBody).toContain('# Changelog');
+    expect(mdEnBody).toContain('Cuti27');
   });
 
   test('Markdown for Agents: Accept: text/markdown returns clean markdown with Vary: Accept', async ({

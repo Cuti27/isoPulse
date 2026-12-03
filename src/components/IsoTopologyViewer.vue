@@ -14,6 +14,7 @@ import type {
   TelemetryAdapter,
   TelemetryMode,
   TelemetrySnapshot,
+  TopologyNode,
   TopologySchema,
 } from '../core/telemetry/types';
 import type { CmsState, LayoutPositionsPatch, TopologyFilterState } from '../core/cms/types';
@@ -29,6 +30,7 @@ import topologyData from '../data/topology.mock.json';
 import TelemetryControls from './TelemetryControls.vue';
 import TopologyFilters from './TopologyFilters.vue';
 import EntityInspector from './EntityInspector.vue';
+import HealthSummaryBar from './HealthSummaryBar.vue';
 import AppNavbar from './AppNavbar.vue';
 
 type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
@@ -94,6 +96,12 @@ const datasetMode = ref<'demo' | 'instance'>('instance');
 
 // Non-reactive handles: never wrap the engine or aggregator in Vue reactivity.
 let engine: IsometricEngine | null = null;
+
+/**
+ * IsometricEngine may grow a camera-focus verb; feature-detect it so the health
+ * bar can jump the camera as soon as it exists without pinning a stale type.
+ */
+type FocusableEngine = IsometricEngine & { focusNode?: (nodeId: string) => void };
 let aggregator: TelemetryAggregator | null = null;
 let activeAdapters: TelemetryAdapter[] = [];
 let unsubSnapshot: (() => void) | null = null;
@@ -156,6 +164,12 @@ const visibleNodeIds = computed<Set<string> | null>(() => {
 
 const visibleCount = computed(() => visibleNodeIds.value?.size ?? totalCount.value);
 
+const visibleNodes = computed<readonly TopologyNode[]>(() => {
+  const ids = visibleNodeIds.value;
+  if (ids === null) return topology.value.nodes;
+  return topology.value.nodes.filter((node) => ids.has(node.id));
+});
+
 const edgeLayerCounts = computed<Record<EdgeLayer, number>>(() => {
   const counts: Record<EdgeLayer, number> = { traffic: 0, database: 0, storage: 0 };
   const byId = nodeById.value;
@@ -206,6 +220,13 @@ const lastUpdateClock = computed(() => formatClock(snapshot.value?.timestamp));
 
 function handleSelect(entity: SelectedEntity): void {
   selectedEntity.value = entity;
+}
+
+function handleFocusNode(nodeId: string): void {
+  const entity: SelectedEntity = { kind: 'node', id: nodeId };
+  selectedEntity.value = entity;
+  engine?.selectEntity(entity);
+  (engine as FocusableEngine | null)?.focusNode?.(nodeId);
 }
 
 function handleHover(entity: SelectedEntity): void {
@@ -523,21 +544,36 @@ onBeforeUnmount(() => {
         @change-mode="handleModeChange"
       />
 
-      <TopologyFilters
-        v-model="filters"
-        :projects="projects"
-        :categories="categories"
-        :edge-layers="edgeLayers"
-        :edge-layer-counts="edgeLayerCounts"
-        :visible-count="visibleCount"
-        :total-count="totalCount"
-        :drag-mode="dragMode"
-        :save-status="saveStatus"
-        :can-edit="canEdit"
-        @toggle-edge-layer="handleToggleEdgeLayer"
-        @toggle-drag="handleToggleDrag"
-        @clear-filters="handleClearFilters"
-      />
+      <div class="viewer-topbar">
+        <TopologyFilters
+          v-model="filters"
+          class="viewer-topbar-filters"
+          :projects="projects"
+          :categories="categories"
+          :edge-layers="edgeLayers"
+          :edge-layer-counts="edgeLayerCounts"
+          :visible-count="visibleCount"
+          :total-count="totalCount"
+          :drag-mode="dragMode"
+          :save-status="saveStatus"
+          :can-edit="canEdit"
+          @toggle-edge-layer="handleToggleEdgeLayer"
+          @toggle-drag="handleToggleDrag"
+          @clear-filters="handleClearFilters"
+        />
+
+        <div
+          v-if="snapshot !== null"
+          :class="selectedEntity !== null ? 'hidden xl:block' : 'hidden lg:block'"
+        >
+          <HealthSummaryBar
+            :visible-nodes="visibleNodes"
+            :snapshot="snapshot"
+            :locale="locale"
+            @focus-node="handleFocusNode"
+          />
+        </div>
+      </div>
 
       <EntityInspector
         v-if="selectedEntity !== null"
@@ -608,5 +644,24 @@ onBeforeUnmount(() => {
 
 .viewer-stage :deep(aside.fixed) {
   max-height: calc(100dvh - 5rem);
+}
+
+/* On wide screens the filter bar and health summary share one fixed top row,
+   matching the filter bar's existing left offset. Below lg the summary hides
+   and the filter bar keeps its own fixed positioning. */
+@media (min-width: 1024px) {
+  .viewer-topbar {
+    position: fixed;
+    top: 1rem;
+    left: 288px;
+    z-index: 30;
+    display: flex;
+    align-items: stretch;
+    gap: 0.5rem;
+  }
+
+  .viewer-topbar-filters {
+    position: static;
+  }
 }
 </style>
