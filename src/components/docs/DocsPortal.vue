@@ -233,7 +233,7 @@ const projectCategories = computed<CmsCategory[]>(() =>
   activeProject.value === null ? [] : categoriesFor(activeProject.value.categoryIds ?? []),
 );
 const nodeCategories = computed<CmsCategory[]>(() =>
-  activeNode.value === null ? [] : categoriesFor(activeNode.value.categoryIds),
+  activeNode.value === null ? [] : categoriesFor(activeNode.value.categoryIds ?? []),
 );
 const pageCategories = computed<CmsCategory[]>(() =>
   activePage.value === null ? [] : categoriesFor(activePage.value.categoryIds),
