@@ -683,7 +683,11 @@ function setPortainerSource(node: TopologyNode, event: Event): void {
     }
   } else {
     const telemetry = ensureNodeTelemetry(node);
-    telemetry.portainer = { ...telemetry.portainer, sourceId };
+    telemetry.portainer = {
+      ...telemetry.portainer,
+      sourceId,
+      serviceName: telemetry.portainer?.serviceName ?? '',
+    };
   }
   emit('change');
 }

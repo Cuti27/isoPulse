@@ -122,10 +122,10 @@ const ORIGIN_VIEWS: Record<MetricOrigin, OriginView> = {
 };
 
 function firstMetric(state: TelemetryState): SourcedMetric<unknown> | undefined {
-  if ('status' in state) {
-    return state.status ?? state.cpu ?? state.latencyMs ?? Object.values(state.metadata)[0];
+  if ('rps' in state) {
+    return state.rps ?? state.errorRate ?? state.blockedRps;
   }
-  return state.rps ?? state.errorRate ?? state.blockedRps;
+  return state.status ?? state.cpu ?? state.latencyMs ?? Object.values(state.metadata)[0];
 }
 
 function resolveOrigin(metric: SourcedMetric<unknown> | undefined): MetricOrigin {

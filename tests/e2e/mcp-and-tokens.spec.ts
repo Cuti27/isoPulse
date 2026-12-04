@@ -122,7 +122,7 @@ test.describe('MCP tokens and tools through the CMS UI', () => {
   test('admin issues, uses and revokes a write token end to end', async ({ page }) => {
     await loginAsAdmin(page);
 
-    await page.getByRole('button', { name: /^ACCESO/ }).click();
+    await page.getByRole('tab', { name: /^ACCESO/ }).click();
 
     const tokenSection = page.locator('section').filter({ hasText: 'TOKENS DE API Y MCP' });
     await expect(tokenSection).toHaveCount(1);

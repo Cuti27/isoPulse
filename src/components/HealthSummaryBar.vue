@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
+import { Toolbar, ToolbarButton, ToolbarSeparator } from '@ui-sdk/vue/toolbar';
 import type { Locale } from '../core/i18n';
 import { viewerAppCopy } from '../core/i18n/app';
 import type { TelemetrySnapshot, TopologyNode } from '../core/telemetry/types';
@@ -57,9 +58,8 @@ function cycleFocus(category: FocusCategory, ids: readonly string[]): void {
 </script>
 
 <template>
-  <div
+  <Toolbar
     class="flex h-8 items-center gap-1 rounded-sm border border-[var(--border-subtle)] bg-[var(--bg-panel-translucent)] px-1.5 font-mono-tech text-[10px] uppercase tracking-[0.08em] backdrop-blur-sm"
-    role="group"
     :aria-label="copy.ariaLabel"
   >
     <span class="flex items-center gap-1.5 px-1 text-[var(--status-healthy)]">
@@ -71,9 +71,13 @@ function cycleFocus(category: FocusCategory, ids: readonly string[]): void {
       <span class="text-[var(--text-secondary)]">{{ copy.healthy }}</span>
     </span>
 
-    <button
+    <ToolbarSeparator
+      v-if="degradedIds.length > 0 || downIds.length > 0 || tlsExpiringIds.length > 0"
+      class="h-4 w-px shrink-0 bg-[var(--border-subtle)]"
+    />
+
+    <ToolbarButton
       v-if="degradedIds.length > 0"
-      type="button"
       class="flex h-6 items-center gap-1.5 rounded-[2px] border border-[var(--border-subtle)] bg-transparent px-1.5 text-[var(--status-degraded)] transition-colors duration-120 ease-out hover:border-[var(--status-degraded)] hover:bg-[var(--bg-elevated)]"
       :title="copy.focusIssueTitle"
       :aria-label="`${copy.focusIssueTitle}: ${degradedIds.length} ${copy.degraded}`"
@@ -85,11 +89,10 @@ function cycleFocus(category: FocusCategory, ids: readonly string[]): void {
       />
       <span class="tabular-nums">{{ degradedIds.length }}</span>
       <span>{{ copy.degraded }}</span>
-    </button>
+    </ToolbarButton>
 
-    <button
+    <ToolbarButton
       v-if="downIds.length > 0"
-      type="button"
       class="flex h-6 items-center gap-1.5 rounded-[2px] border border-[var(--border-subtle)] bg-transparent px-1.5 text-[var(--status-down)] transition-colors duration-120 ease-out hover:border-[var(--status-down)] hover:bg-[var(--bg-elevated)]"
       :title="copy.focusIssueTitle"
       :aria-label="`${copy.focusIssueTitle}: ${downIds.length} ${copy.down}`"
@@ -98,11 +101,10 @@ function cycleFocus(category: FocusCategory, ids: readonly string[]): void {
       <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--status-down)]" aria-hidden="true" />
       <span class="tabular-nums">{{ downIds.length }}</span>
       <span>{{ copy.down }}</span>
-    </button>
+    </ToolbarButton>
 
-    <button
+    <ToolbarButton
       v-if="tlsExpiringIds.length > 0"
-      type="button"
       class="flex h-6 items-center gap-1.5 rounded-[2px] border border-[var(--border-subtle)] bg-transparent px-1.5 text-[var(--status-degraded)] transition-colors duration-120 ease-out hover:border-[var(--status-degraded)] hover:bg-[var(--bg-elevated)]"
       :title="copy.focusIssueTitle"
       :aria-label="`${copy.focusIssueTitle}: ${tlsExpiringIds.length} ${copy.tlsExpiring}`"
@@ -114,6 +116,6 @@ function cycleFocus(category: FocusCategory, ids: readonly string[]): void {
       />
       <span class="tabular-nums">{{ tlsExpiringIds.length }}</span>
       <span>{{ copy.tlsExpiring }}</span>
-    </button>
-  </div>
+    </ToolbarButton>
+  </Toolbar>
 </template>

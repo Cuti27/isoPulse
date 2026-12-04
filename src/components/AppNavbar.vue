@@ -1,5 +1,9 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { Button } from '@ui-sdk/vue/button';
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@ui-sdk/vue/collapsible';
+import { Separator } from '@ui-sdk/vue/separator';
+import { Toolbar, ToolbarGroup, ToolbarLink } from '@ui-sdk/vue/toolbar';
 import ThemeToggle from './ThemeToggle.vue';
 import {
   getClientLocaleFromLocation,
@@ -65,10 +69,6 @@ const settingsRef = ref<HTMLElement | null>(null);
 const settingsLabel = computed(() => (locale.value === 'es' ? 'Ajustes' : 'Settings'));
 const themeLabel = computed(() => (locale.value === 'es' ? 'Tema' : 'Theme'));
 const sessionLabel = computed(() => (locale.value === 'es' ? 'Sesión' : 'Session'));
-
-function toggleSettings(): void {
-  settingsOpen.value = !settingsOpen.value;
-}
 
 function closeSettings(): void {
   settingsOpen.value = false;
@@ -250,41 +250,50 @@ onBeforeUnmount(() => {
         </span>
       </a>
 
-      <span class="hidden h-4 w-px bg-[var(--border-subtle)] sm:block" aria-hidden="true" />
+      <Separator
+        decorative
+        orientation="vertical"
+        class="hidden h-4 w-px shrink-0 bg-[var(--border-subtle)] sm:block"
+      />
 
       <nav class="flex min-w-0 items-center gap-1 overflow-x-auto" :aria-label="copy.modulesAria">
-        <a
-          v-for="module in moduleIds"
-          :key="module"
-          :href="moduleHref(module)"
-          class="flex h-7 shrink-0 items-center gap-1 rounded-sm border px-1.5 font-mono-tech text-[9px] uppercase tracking-[0.08em] transition-colors duration-[120ms] ease-out sm:px-2 sm:text-[10px]"
-          :class="moduleClasses(module)"
-          :aria-current="module === active ? 'page' : undefined"
-          :title="module === 'cms' && editorLocked ? copy.editorLockedTitle : undefined"
-        >
-          <svg
-            v-if="module === 'cms' && editorLocked"
-            width="9"
-            height="9"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <rect x="4" y="10" width="16" height="10" rx="1" />
-            <path d="M8 10V7a4 4 0 0 1 8 0v3" />
-          </svg>
-          {{ moduleLabel(module) }}
-        </a>
+        <Toolbar class="flex min-w-0 items-center gap-1">
+          <ToolbarGroup class="flex min-w-0 items-center gap-1">
+            <ToolbarLink
+              v-for="module in moduleIds"
+              :key="module"
+              :href="moduleHref(module)"
+              class="flex h-7 shrink-0 items-center gap-1 rounded-sm border px-1.5 font-mono-tech text-[9px] uppercase tracking-[0.08em] transition-colors duration-[120ms] ease-out sm:px-2 sm:text-[10px]"
+              :class="moduleClasses(module)"
+              :aria-current="module === active ? 'page' : undefined"
+              :title="module === 'cms' && editorLocked ? copy.editorLockedTitle : undefined"
+            >
+              <svg
+                v-if="module === 'cms' && editorLocked"
+                width="9"
+                height="9"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <rect x="4" y="10" width="16" height="10" rx="1" />
+                <path d="M8 10V7a4 4 0 0 1 8 0v3" />
+              </svg>
+              {{ moduleLabel(module) }}
+            </ToolbarLink>
+          </ToolbarGroup>
+        </Toolbar>
       </nav>
 
-      <span
+      <Separator
         v-if="subtitle"
-        class="hidden h-4 w-px bg-[var(--border-subtle)] lg:block"
-        aria-hidden="true"
+        decorative
+        orientation="vertical"
+        class="hidden h-4 w-px shrink-0 bg-[var(--border-subtle)] lg:block"
       />
       <span
         v-if="subtitle"
@@ -340,112 +349,111 @@ onBeforeUnmount(() => {
       </a>
 
       <!-- Settings gear dropdown (Theme + Language + Logout) -->
-      <div ref="settingsRef" class="relative shrink-0">
-        <button
-          type="button"
-          class="flex h-7 w-7 items-center justify-center rounded-sm border bg-[var(--bg-elevated)] text-[var(--text-secondary)] transition-colors duration-[120ms] ease-out hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
-          :class="
-            settingsOpen
-              ? 'border-[var(--brand-primary)] text-[var(--brand-primary)]'
-              : 'border-[var(--border-subtle)]'
-          "
-          :aria-expanded="settingsOpen"
-          aria-haspopup="menu"
-          :aria-label="settingsLabel"
-          :title="settingsLabel"
-          @click.stop="toggleSettings"
-        >
-          <svg
-            width="14"
-            height="14"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.8"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
+      <Collapsible v-model:open="settingsOpen" class="relative shrink-0">
+        <div ref="settingsRef">
+          <CollapsibleTrigger
+            class="flex h-7 w-7 items-center justify-center rounded-sm border bg-[var(--bg-elevated)] text-[var(--text-secondary)] transition-colors duration-[120ms] ease-out hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+            :class="
+              settingsOpen
+                ? 'border-[var(--brand-primary)] text-[var(--brand-primary)]'
+                : 'border-[var(--border-subtle)]'
+            "
+            aria-haspopup="menu"
+            :aria-label="settingsLabel"
+            :title="settingsLabel"
+            @click.stop
           >
-            <circle cx="12" cy="12" r="3" />
-            <path
-              d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"
-            />
-          </svg>
-        </button>
-
-        <div
-          v-if="settingsOpen"
-          role="menu"
-          class="absolute right-0 top-9 z-50 w-56 rounded-sm border border-[var(--border-strong)] bg-[var(--bg-panel)] p-2.5 shadow-lg"
-        >
-          <div class="flex items-center justify-between gap-2 pb-2">
-            <span
-              class="font-mono-tech text-[10px] uppercase tracking-[0.08em] text-[var(--text-muted)]"
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
             >
-              {{ themeLabel }}
-            </span>
-            <ThemeToggle />
-          </div>
+              <circle cx="12" cy="12" r="3" />
+              <path
+                d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"
+              />
+            </svg>
+          </CollapsibleTrigger>
 
-          <div
-            class="flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] py-2"
+          <CollapsiblePanel
+            role="menu"
+            class="absolute right-0 top-9 z-50 w-56 rounded-sm border border-[var(--border-strong)] bg-[var(--bg-panel)] p-2.5 shadow-lg"
           >
-            <span
-              class="font-mono-tech text-[10px] uppercase tracking-[0.08em] text-[var(--text-muted)]"
-            >
-              {{ copy.languageAria }}
-            </span>
-            <div class="relative flex items-center">
-              <select
-                class="h-7 cursor-pointer appearance-none rounded-sm border border-[var(--border-subtle)] bg-[var(--bg-elevated)] pr-6 pl-2 font-mono-tech text-[10px] uppercase tracking-[0.06em] text-[var(--text-primary)] outline-none transition-colors duration-[120ms] ease-out hover:border-[var(--border-strong)] focus:border-[var(--brand-primary)]"
-                :value="locale"
-                :aria-label="copy.languageAria"
-                @change="handleLocaleChange"
+            <div class="flex items-center justify-between gap-2 pb-2">
+              <span
+                class="font-mono-tech text-[10px] uppercase tracking-[0.08em] text-[var(--text-muted)]"
               >
-                <option v-for="opt in LOCALE_OPTIONS" :key="opt.code" :value="opt.code">
-                  {{ opt.short }} · {{ opt.nativeName }}
-                </option>
-              </select>
-              <svg
-                class="pointer-events-none absolute right-1.5 h-3 w-3 text-[var(--text-muted)]"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.8"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <path d="m6 9 6 6 6-6" />
-              </svg>
-            </div>
-          </div>
-
-          <slot name="settings" :close="closeSettings" />
-
-          <div
-            v-if="localAuthEnabled && localUser !== null"
-            class="border-t border-[var(--border-subtle)] pt-2"
-          >
-            <div class="mb-2 flex items-center justify-between font-mono-tech text-[10px]">
-              <span class="uppercase tracking-[0.08em] text-[var(--text-muted)]">
-                {{ sessionLabel }}
+                {{ themeLabel }}
               </span>
-              <span class="truncate text-[var(--text-primary)]">
-                {{ localUser.username }} · {{ localUser.role.toUpperCase() }}
-              </span>
+              <ThemeToggle />
             </div>
-            <button
-              type="button"
-              class="flex h-7 w-full items-center justify-center rounded-sm border border-[var(--border-strong)] bg-[var(--bg-elevated)] font-mono-tech text-[10px] uppercase tracking-[0.08em] text-[var(--text-secondary)] transition-colors duration-[120ms] ease-out hover:border-[var(--status-down)] hover:text-[var(--status-down)] disabled:cursor-not-allowed disabled:opacity-50"
-              :disabled="loggingOut"
-              @click="logout"
+
+            <div
+              class="flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] py-2"
             >
-              {{ loggingOut ? copy.loggingOut : copy.logout }}
-            </button>
-          </div>
+              <span
+                class="font-mono-tech text-[10px] uppercase tracking-[0.08em] text-[var(--text-muted)]"
+              >
+                {{ copy.languageAria }}
+              </span>
+              <div class="relative flex items-center">
+                <select
+                  class="h-7 cursor-pointer appearance-none rounded-sm border border-[var(--border-subtle)] bg-[var(--bg-elevated)] pr-6 pl-2 font-mono-tech text-[10px] uppercase tracking-[0.06em] text-[var(--text-primary)] outline-none transition-colors duration-[120ms] ease-out hover:border-[var(--border-strong)] focus:border-[var(--brand-primary)]"
+                  :value="locale"
+                  :aria-label="copy.languageAria"
+                  @change="handleLocaleChange"
+                >
+                  <option v-for="opt in LOCALE_OPTIONS" :key="opt.code" :value="opt.code">
+                    {{ opt.short }} · {{ opt.nativeName }}
+                  </option>
+                </select>
+                <svg
+                  class="pointer-events-none absolute right-1.5 h-3 w-3 text-[var(--text-muted)]"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="m6 9 6 6 6-6" />
+                </svg>
+              </div>
+            </div>
+
+            <slot name="settings" :close="closeSettings" />
+
+            <div
+              v-if="localAuthEnabled && localUser !== null"
+              class="border-t border-[var(--border-subtle)] pt-2"
+            >
+              <div class="mb-2 flex items-center justify-between font-mono-tech text-[10px]">
+                <span class="uppercase tracking-[0.08em] text-[var(--text-muted)]">
+                  {{ sessionLabel }}
+                </span>
+                <span class="truncate text-[var(--text-primary)]">
+                  {{ localUser.username }} · {{ localUser.role.toUpperCase() }}
+                </span>
+              </div>
+              <Button
+                type="button"
+                class="flex h-7 w-full items-center justify-center rounded-sm border border-[var(--border-strong)] bg-[var(--bg-elevated)] font-mono-tech text-[10px] uppercase tracking-[0.08em] text-[var(--text-secondary)] transition-colors duration-[120ms] ease-out hover:border-[var(--status-down)] hover:text-[var(--status-down)] disabled:cursor-not-allowed disabled:opacity-50"
+                :disabled="loggingOut"
+                @click="logout"
+              >
+                {{ loggingOut ? copy.loggingOut : copy.logout }}
+              </Button>
+            </div>
+          </CollapsiblePanel>
         </div>
-      </div>
+      </Collapsible>
     </div>
   </header>
 </template>

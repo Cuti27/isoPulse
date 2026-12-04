@@ -230,7 +230,7 @@ const pageNodes = computed<TopologyNode[]>(() => {
 });
 
 const projectCategories = computed<CmsCategory[]>(() =>
-  activeProject.value === null ? [] : categoriesFor(activeProject.value.categoryIds),
+  activeProject.value === null ? [] : categoriesFor(activeProject.value.categoryIds ?? []),
 );
 const nodeCategories = computed<CmsCategory[]>(() =>
   activeNode.value === null ? [] : categoriesFor(activeNode.value.categoryIds),

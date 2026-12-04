@@ -1,5 +1,16 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
+import { Button } from '@ui-sdk/vue/button';
+import {
+  Dialog,
+  DialogBackdrop,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from '@ui-sdk/vue/dialog';
+import { Separator } from '@ui-sdk/vue/separator';
+import { Tabs, TabsList, TabsTab } from '@ui-sdk/vue/tabs';
+import { computed, onMounted, ref } from 'vue';
 import type { CmsCategory, CmsDocPage, CmsProject, CmsState } from '../../core/cms/types';
 import { getClientLocaleFromLocation } from '../../core/i18n';
 import { cmsAppCopy } from '../../core/i18n/app';
@@ -75,7 +86,6 @@ const initialNodeId = ref<string | null>(null);
 const initialProjectId = ref<string | null>(null);
 const fileInputRef = ref<HTMLInputElement | null>(null);
 const backupFileInputRef = ref<HTMLInputElement | null>(null);
-const backupPassphraseRef = ref<HTMLInputElement | null>(null);
 const backupMode = ref<BackupMode | null>(null);
 const backupPassphrase = ref('');
 const backupConfirmPassphrase = ref('');
@@ -443,9 +453,10 @@ function exportJson(): void {
 function openBackup(mode: BackupMode): void {
   backupMode.value = mode;
   backupError.value = '';
-  void nextTick(() => {
-    backupPassphraseRef.value?.focus();
-  });
+}
+
+function handleBackupOpenChange(open: boolean): void {
+  if (!open) closeBackup();
 }
 
 /** Clears every secret/temporary field immediately; call before closing the dialog. */
@@ -597,10 +608,15 @@ function handleBackupSubmit(): void {
   else if (backupMode.value === 'import') void submitBackupImport();
 }
 
-function handleGlobalKeydown(event: KeyboardEvent): void {
-  if (event.key === 'Escape' && backupMode.value !== null) {
-    closeBackup();
-  }
+const CMS_TAB_IDS: readonly CmsTab[] = ['topology', 'projects', 'categories', 'sources', 'access'];
+
+function isCmsTab(value: string): value is CmsTab {
+  return (CMS_TAB_IDS as readonly string[]).includes(value);
+}
+
+function handleTabValueChange(value: string | null): void {
+  if (value === null || !isCmsTab(value)) return;
+  selectTab(value);
 }
 
 function handleChange(): void {
@@ -621,18 +637,17 @@ onMounted(() => {
     initialProjectId.value = projectId;
     activeTab.value = 'projects';
   }
-  window.addEventListener('keydown', handleGlobalKeydown);
   void loadState();
   void loadAuthState();
-});
-
-onBeforeUnmount(() => {
-  window.removeEventListener('keydown', handleGlobalKeydown);
 });
 </script>
 
 <template>
-  <div class="flex h-full w-full flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+  <Tabs
+    :value="activeTab"
+    class="flex h-full w-full flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)]"
+    @update:value="handleTabValueChange"
+  >
     <AppNavbar
       active="cms"
       :auth-enabled="authState.authEnabled"
@@ -642,22 +657,19 @@ onBeforeUnmount(() => {
       :show-self-auth="false"
     >
       <template #center>
-        <nav class="flex min-w-0 items-center gap-1 overflow-x-auto" :aria-label="t.sectionsAria">
-          <button
+        <TabsList
+          class="flex min-w-0 items-center gap-1 overflow-x-auto"
+          :aria-label="t.sectionsAria"
+        >
+          <TabsTab
             v-for="tab in tabs"
             :key="tab.id"
-            type="button"
-            class="flex h-7 shrink-0 items-center rounded-sm border px-2 font-mono-tech text-[10px] uppercase tracking-[0.08em] transition-colors duration-[120ms] ease-out"
-            :class="
-              activeTab === tab.id
-                ? 'border-[var(--border-strong)] bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-                : 'border-transparent text-[var(--text-secondary)] hover:border-[var(--border-subtle)] hover:text-[var(--text-primary)]'
-            "
-            @click="selectTab(tab.id)"
+            :value="tab.id"
+            class="flex h-7 shrink-0 items-center rounded-sm border border-transparent px-2 font-mono-tech text-[10px] uppercase tracking-[0.08em] text-[var(--text-secondary)] transition-colors duration-[120ms] ease-out hover:border-[var(--border-subtle)] hover:text-[var(--text-primary)] data-selected:border-[var(--border-strong)] data-selected:bg-[var(--bg-elevated)] data-selected:text-[var(--text-primary)]"
           >
             {{ tab.label }}
-          </button>
-        </nav>
+          </TabsTab>
+        </TabsList>
       </template>
 
       <template #right>
@@ -669,7 +681,7 @@ onBeforeUnmount(() => {
           @change="handleFileChange"
         />
 
-        <button
+        <Button
           type="button"
           class="flex h-7 items-center gap-1.5 rounded-sm border px-2.5 font-mono-tech text-[10px] uppercase tracking-[0.08em] transition-colors duration-[120ms] ease-out disabled:cursor-not-allowed disabled:opacity-50"
           :class="
@@ -686,7 +698,7 @@ onBeforeUnmount(() => {
             aria-hidden="true"
           />
           {{ saving ? t.saving : t.save }}
-        </button>
+        </Button>
       </template>
 
       <template #settings="{ close }">
@@ -697,7 +709,7 @@ onBeforeUnmount(() => {
             {{ t.dataJson }}
           </div>
           <div class="grid grid-cols-2 gap-1.5">
-            <button
+            <Button
               type="button"
               class="flex h-7 items-center justify-center rounded-sm border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 font-mono-tech text-[10px] uppercase tracking-[0.06em] text-[var(--text-secondary)] transition-colors duration-[120ms] ease-out hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
               @click="
@@ -708,8 +720,8 @@ onBeforeUnmount(() => {
               "
             >
               {{ t.importJson }}
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
               class="flex h-7 items-center justify-center rounded-sm border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 font-mono-tech text-[10px] uppercase tracking-[0.06em] text-[var(--text-secondary)] transition-colors duration-[120ms] ease-out hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-50"
               :disabled="state === null"
@@ -721,7 +733,7 @@ onBeforeUnmount(() => {
               "
             >
               {{ t.exportJson }}
-            </button>
+            </Button>
           </div>
         </div>
 
@@ -732,7 +744,7 @@ onBeforeUnmount(() => {
             {{ t.backup.section }}
           </div>
           <div class="grid grid-cols-2 gap-1.5">
-            <button
+            <Button
               type="button"
               class="flex h-7 items-center justify-center rounded-sm border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 font-mono-tech text-[10px] uppercase tracking-[0.06em] text-[var(--text-secondary)] transition-colors duration-[120ms] ease-out hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
               @click="
@@ -743,8 +755,8 @@ onBeforeUnmount(() => {
               "
             >
               {{ t.backup.import }}
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
               class="flex h-7 items-center justify-center rounded-sm border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2 font-mono-tech text-[10px] uppercase tracking-[0.06em] text-[var(--text-secondary)] transition-colors duration-[120ms] ease-out hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-50"
               :disabled="state === null"
@@ -756,7 +768,7 @@ onBeforeUnmount(() => {
               "
             >
               {{ t.backup.export }}
-            </button>
+            </Button>
           </div>
         </div>
       </template>
@@ -808,13 +820,13 @@ onBeforeUnmount(() => {
             {{ statusMessage }}
           </p>
           <div class="mt-3 flex items-center gap-2">
-            <button
+            <Button
               type="button"
               class="flex h-7 items-center rounded-sm border border-[var(--border-strong)] px-2.5 font-mono-tech text-[10px] uppercase tracking-[0.08em] text-[var(--text-primary)] transition-colors duration-[120ms] ease-out hover:border-[var(--text-secondary)]"
               @click="loadState"
             >
               {{ t.retryLoad }}
-            </button>
+            </Button>
             <span
               v-if="loading"
               class="font-mono-tech text-[10px] uppercase tracking-[0.08em] text-[var(--text-muted)]"
@@ -832,42 +844,38 @@ onBeforeUnmount(() => {
           {{ nodeCount }} N / {{ state.topology.groups.length }} G /
           {{ state.topology.edges.length }} E
         </span>
-        <span class="h-3 w-px bg-[var(--border-subtle)]" aria-hidden="true" />
+        <Separator orientation="vertical" decorative class="h-3 w-px bg-[var(--border-subtle)]" />
         <span class="max-w-[240px] truncate uppercase tracking-[0.06em]">
           {{ statusMessage }}
         </span>
       </div>
     </div>
 
-    <div
-      v-if="backupMode !== null"
-      class="fixed inset-0 z-50 flex items-center justify-center bg-[var(--bg-canvas)]/70 p-4"
-      @click.self="closeBackup"
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="backup-dialog-title"
-        class="w-full max-w-md rounded-sm border border-[var(--border-strong)] bg-[var(--bg-panel)] shadow-lg"
+    <Dialog :open="backupMode !== null" @update:open="handleBackupOpenChange">
+      <DialogBackdrop class="fixed inset-0 z-40 bg-[var(--bg-canvas)]/70" />
+      <DialogContent
+        initial-focus="#backup-passphrase"
+        class="fixed inset-0 z-50 m-auto flex h-fit max-h-[calc(100vh-2rem)] w-full max-w-md flex-col overflow-y-auto rounded-sm border border-[var(--border-strong)] bg-[var(--bg-panel)] p-0 shadow-lg"
       >
         <div
           class="flex items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-4 py-3"
         >
-          <h2
-            id="backup-dialog-title"
+          <DialogTitle
             class="font-mono-tech text-[11px] uppercase tracking-[0.08em] text-[var(--text-primary)]"
           >
             {{ backupMode === 'export' ? t.backup.exportTitle : t.backup.importTitle }}
-          </h2>
-          <button type="button" class="backup-btn" @click="closeBackup">
+          </DialogTitle>
+          <DialogClose type="button" class="backup-btn">
             {{ t.backup.close }}
-          </button>
+          </DialogClose>
         </div>
 
         <form class="flex flex-col gap-3 px-4 py-3" @submit.prevent="handleBackupSubmit">
-          <p class="font-mono-tech text-[10px] leading-[1.5] text-[var(--text-muted)]">
+          <DialogDescription
+            class="font-mono-tech text-[10px] leading-[1.5] text-[var(--text-muted)]"
+          >
             {{ t.backup.hint }}
-          </p>
+          </DialogDescription>
 
           <div v-if="backupMode === 'import'">
             <span class="backup-label">{{ t.backup.chooseFile }}</span>
@@ -879,14 +887,14 @@ onBeforeUnmount(() => {
               @change="handleBackupFileChange"
             />
             <div class="flex items-center gap-2">
-              <button
+              <Button
                 type="button"
                 class="backup-btn flex-1 justify-start"
                 :disabled="backupBusy"
                 @click="triggerBackupFilePick"
               >
                 {{ backupFile === null ? t.backup.chooseFile : t.backup.changeFile }}
-              </button>
+              </Button>
             </div>
             <p
               class="mt-1 truncate font-mono-tech text-[10px] tracking-[0.04em]"
@@ -907,7 +915,6 @@ onBeforeUnmount(() => {
             <label class="backup-label" for="backup-passphrase">{{ t.backup.passphrase }}</label>
             <input
               id="backup-passphrase"
-              ref="backupPassphraseRef"
               v-model="backupPassphrase"
               type="password"
               class="backup-input"
@@ -943,10 +950,10 @@ onBeforeUnmount(() => {
           <div
             class="flex items-center justify-end gap-2 border-t border-[var(--border-subtle)] pt-3"
           >
-            <button type="button" class="backup-btn" :disabled="backupBusy" @click="closeBackup">
+            <Button type="button" class="backup-btn" :disabled="backupBusy" @click="closeBackup">
               {{ t.backup.cancel }}
-            </button>
-            <button
+            </Button>
+            <Button
               type="submit"
               class="backup-btn backup-btn-primary"
               :disabled="!backupCanSubmit"
@@ -960,12 +967,12 @@ onBeforeUnmount(() => {
                     ? t.backup.exportSubmit
                     : t.backup.importSubmit
               }}
-            </button>
+            </Button>
           </div>
         </form>
-      </div>
-    </div>
-  </div>
+      </DialogContent>
+    </Dialog>
+  </Tabs>
 </template>
 
 <style scoped>

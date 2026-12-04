@@ -1,5 +1,9 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
+import { Button } from '@ui-sdk/vue/button';
+import { Switch, SwitchThumb } from '@ui-sdk/vue/switch';
+import { Toggle } from '@ui-sdk/vue/toggle';
+import { Toolbar, ToolbarButton } from '@ui-sdk/vue/toolbar';
 import { getClientLocaleFromLocation } from '../core/i18n';
 import { viewerAppCopy } from '../core/i18n/app';
 import type { AdapterInfo, TelemetryMode } from '../core/telemetry/types';
@@ -99,7 +103,7 @@ function toggleMobileDrawer(): void {
           {{ copy.title }}
         </h2>
       </div>
-      <div class="flex shrink-0 items-center gap-2">
+      <Toolbar class="flex shrink-0 items-center gap-2">
         <span
           class="rounded-[2px] border px-1 py-px font-mono-tech text-[9px] uppercase tracking-[0.08em]"
           :class="
@@ -110,16 +114,15 @@ function toggleMobileDrawer(): void {
         >
           {{ isLive ? copy.live : 'SIM' }}
         </span>
-        <button
-          type="button"
+        <ToolbarButton
           class="flex h-5 w-5 items-center justify-center rounded-[2px] border border-[var(--border-strong)] bg-[var(--bg-elevated)] font-mono-tech text-[11px] leading-none text-[var(--text-secondary)] transition-colors duration-120 ease-out hover:border-[var(--accent-select)] hover:text-[var(--text-primary)] sm:hidden"
           :aria-expanded="mobileOpen"
           :aria-label="copy.togglePanel"
           @click="toggleMobileDrawer"
         >
           {{ mobileOpen ? '-' : '+' }}
-        </button>
-      </div>
+        </ToolbarButton>
+      </Toolbar>
     </header>
 
     <div :class="mobileOpen ? 'block' : 'hidden sm:block'">
@@ -138,13 +141,13 @@ function toggleMobileDrawer(): void {
             {{ copy.demoDataset }}
           </span>
         </div>
-        <div
+        <Toolbar
           class="grid grid-cols-2 gap-px border border-[var(--border-strong)] bg-[var(--border-strong)] p-px"
-          role="group"
           aria-label="Telemetry mode"
         >
-          <button
-            type="button"
+          <Toggle
+            :pressed="isLive"
+            :disabled="demoLocked"
             class="h-6 font-mono-tech text-[10px] uppercase tracking-[0.08em] transition-colors duration-120 ease-out"
             :class="
               isLive
@@ -153,28 +156,25 @@ function toggleMobileDrawer(): void {
                   ? 'cursor-not-allowed bg-[var(--bg-panel)] text-[var(--text-muted)]'
                   : 'bg-[var(--bg-panel)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
             "
-            :disabled="demoLocked"
-            :aria-pressed="isLive"
             :title="demoLocked ? copy.demoLockedTitle : copy.live"
-            @click="requestMode('live')"
+            @pressed-change="requestMode('live')"
           >
             {{ copy.live }}
-          </button>
-          <button
-            type="button"
+          </Toggle>
+          <Toggle
+            :pressed="!isLive"
             class="h-6 font-mono-tech text-[10px] uppercase tracking-[0.08em] transition-colors duration-120 ease-out"
             :class="
               isLive
                 ? 'bg-[var(--bg-panel)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 : 'bg-[var(--bg-elevated)] text-[var(--status-degraded)]'
             "
-            :aria-pressed="!isLive"
             title="Mock edge, infra and DB adapters with incident simulator"
-            @click="requestMode('simulate')"
+            @pressed-change="requestMode('simulate')"
           >
             {{ copy.simulate }}
-          </button>
-        </div>
+          </Toggle>
+        </Toolbar>
       </div>
 
       <template v-if="isLive">
@@ -253,10 +253,8 @@ function toggleMobileDrawer(): void {
                   {{ adapter.id }}
                 </p>
               </div>
-              <button
-                type="button"
-                role="switch"
-                :aria-checked="adapter.isRunning"
+              <Switch
+                :checked="adapter.isRunning"
                 :aria-label="`Toggle ${adapter.name}`"
                 class="relative mt-0.5 h-4 w-7 shrink-0 rounded-[2px] border bg-[var(--bg-elevated)] transition-all duration-120 ease-out"
                 :class="
@@ -264,9 +262,9 @@ function toggleMobileDrawer(): void {
                     ? 'border-[var(--status-healthy)]'
                     : 'border-[var(--border-strong)] hover:border-[var(--text-muted)]'
                 "
-                @click="handleToggle(adapter)"
+                @checked-change="handleToggle(adapter)"
               >
-                <span
+                <SwitchThumb
                   class="absolute top-[2px] left-[2px] h-2.5 w-2.5 rounded-[1px] transition-all duration-120 ease-out"
                   :class="
                     adapter.isRunning
@@ -275,7 +273,7 @@ function toggleMobileDrawer(): void {
                   "
                   aria-hidden="true"
                 />
-              </button>
+              </Switch>
             </div>
           </li>
         </ul>
@@ -301,7 +299,7 @@ function toggleMobileDrawer(): void {
         </div>
 
         <footer class="border-t border-[var(--border-subtle)] p-2">
-          <button
+          <Button
             type="button"
             class="flex h-8 w-full items-center justify-center gap-2 rounded-[2px] border text-[12px] transition-colors duration-120 ease-out"
             :class="
@@ -328,7 +326,7 @@ function toggleMobileDrawer(): void {
             >
               {{ incidentActive ? copy.incidentActive : copy.simulateIncident }}
             </span>
-          </button>
+          </Button>
         </footer>
       </template>
     </div>
