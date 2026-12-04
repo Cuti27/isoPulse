@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { Button } from '@ui-sdk/vue/button';
+import { SegmentedControl, SegmentedControlItem } from '@ui-sdk/vue/segmented-control';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { IsometricEngine } from '../core/engine';
 import type { Locale } from '../core/i18n';
@@ -505,6 +507,12 @@ function handleSelectFilter(filter: CardTwoFilterId): void {
   engineTwo?.fitToView();
 }
 
+function handleFilterValueChange(value: string | null): void {
+  if (value === 'all' || value === 'ecommerce' || value === 'backoffice') {
+    handleSelectFilter(value);
+  }
+}
+
 onMounted(() => {
   unsubscribeTheme = subscribeTheme(({ resolved }) => {
     engineOne?.setTheme(resolved);
@@ -565,7 +573,7 @@ onBeforeUnmount(() => {
       <div
         class="flex flex-wrap items-center gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 py-2.5"
       >
-        <button
+        <Button
           type="button"
           :aria-pressed="incidentActive"
           class="flex h-7 items-center rounded-[2px] border bg-[var(--bg-elevated)] px-2.5 font-mono-tech text-[9px] font-medium uppercase tracking-[0.08em] transition-colors duration-[120ms] ease-out"
@@ -577,15 +585,15 @@ onBeforeUnmount(() => {
           @click="handleToggleIncident"
         >
           {{ text.simulate }}
-        </button>
+        </Button>
 
-        <button
+        <Button
           type="button"
           class="flex h-7 items-center rounded-[2px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 font-mono-tech text-[9px] uppercase tracking-[0.08em] text-[var(--text-secondary)] transition-colors duration-[120ms] ease-out hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
           @click="handleFitViewOne"
         >
           {{ text.fitView }}
-        </button>
+        </Button>
 
         <span
           v-if="incidentActive"
@@ -669,31 +677,28 @@ onBeforeUnmount(() => {
       <div
         class="flex flex-wrap items-center gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 py-2.5"
       >
-        <div class="flex flex-wrap items-center gap-1.5">
-          <button
+        <SegmentedControl
+          :value="activeFilter"
+          class="flex flex-wrap items-center gap-1.5"
+          @update:value="handleFilterValueChange"
+        >
+          <SegmentedControlItem
             v-for="filter in FILTER_OPTIONS"
             :key="filter.id"
-            type="button"
-            :aria-pressed="activeFilter === filter.id"
-            class="flex h-7 items-center rounded-[2px] border px-2 font-mono-tech text-[9px] uppercase tracking-[0.08em] transition-colors duration-[120ms] ease-out"
-            :class="
-              activeFilter === filter.id
-                ? 'border-[var(--brand-primary)] bg-[var(--brand-primary)] font-medium text-[var(--bg-canvas)]'
-                : 'border-[var(--border-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
-            "
-            @click="handleSelectFilter(filter.id)"
+            :value="filter.id"
+            class="flex h-7 items-center rounded-[2px] border border-[var(--border-subtle)] px-2 font-mono-tech text-[9px] uppercase tracking-[0.08em] text-[var(--text-secondary)] transition-colors duration-[120ms] ease-out hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] data-checked:border-[var(--brand-primary)] data-checked:bg-[var(--brand-primary)] data-checked:font-medium data-checked:text-[var(--bg-canvas)]"
           >
             {{ text.filters[filter.id] }}
-          </button>
-        </div>
+          </SegmentedControlItem>
+        </SegmentedControl>
 
-        <button
+        <Button
           type="button"
           class="ml-auto flex h-7 items-center rounded-[2px] border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 font-mono-tech text-[9px] uppercase tracking-[0.08em] text-[var(--text-secondary)] transition-colors duration-[120ms] ease-out hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
           @click="handleFitViewTwo"
         >
           {{ text.fitView }}
-        </button>
+        </Button>
       </div>
 
       <div class="relative min-h-[280px] flex-1 bg-[var(--bg-canvas)] sm:min-h-[320px]">

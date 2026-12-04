@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { Button } from '@ui-sdk/vue/button';
 import {
   resolveTheme,
   setThemePreference,
@@ -27,7 +28,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <button
+  <Button
     type="button"
     class="flex h-8 w-8 shrink-0 items-center justify-center rounded-sm border border-[var(--border-subtle)] bg-[var(--bg-panel-translucent)] text-[var(--text-secondary)] transition-colors duration-[120ms] ease-out hover:border-[var(--border-strong)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
     :aria-label="resolved === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'"
@@ -72,5 +73,5 @@ onBeforeUnmount(() => {
     >
       <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
     </svg>
-  </button>
+  </Button>
 </template>

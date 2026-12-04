@@ -251,6 +251,7 @@ export const workspaceCopy = localizedCopy(
     languageAria: 'Language',
     homeAria: 'isoPulse home',
     modulesAria: 'Modules',
+    editorLockedTitle: 'Sign in to edit the topology',
     nav: {
       workspace: 'WORKSPACE',
       viewer: 'VIEWER',
@@ -308,6 +309,7 @@ export const workspaceCopy = localizedCopy(
     languageAria: 'Idioma',
     homeAria: 'Inicio de isoPulse',
     modulesAria: 'Módulos',
+    editorLockedTitle: 'Inicia sesión para editar la topología',
     nav: {
       workspace: 'ESPACIO',
       viewer: 'VISOR 3D',

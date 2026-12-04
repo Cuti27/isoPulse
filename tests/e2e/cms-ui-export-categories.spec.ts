@@ -71,7 +71,7 @@ test.describe('CMS, categories, projects, sources and export', () => {
     });
 
     test('CATEGORIES: create, save to SQLite, reload, then delete cleanly', async ({ page }) => {
-      await page.getByRole('button', { name: /^CATEGORÍAS/ }).click();
+      await page.getByRole('tab', { name: /^CATEGORÍAS/ }).click();
       const generalName = page.locator('#cat-name-general');
       await expect(generalName).toBeVisible();
 
@@ -86,7 +86,7 @@ test.describe('CMS, categories, projects, sources and export', () => {
 
       await page.reload();
       await expect(page.getByText(/CARGADOS \d+ NODOS @/)).toBeVisible();
-      await page.getByRole('button', { name: /^CATEGORÍAS/ }).click();
+      await page.getByRole('tab', { name: /^CATEGORÍAS/ }).click();
       await expect(page.getByText('Kubernetes E2E', { exact: true })).toBeVisible();
 
       await page
@@ -101,7 +101,7 @@ test.describe('CMS, categories, projects, sources and export', () => {
     });
 
     test('PROJECTS: default catalog loads and a new project is created', async ({ page }) => {
-      await page.getByRole('button', { name: /^PROYECTOS/ }).click();
+      await page.getByRole('tab', { name: /^PROYECTOS/ }).click();
 
       const projectList = page.locator('aside[aria-label]').first();
       await expect(projectList.getByText('E-Commerce Storefront', { exact: true })).toBeVisible();
@@ -124,7 +124,7 @@ test.describe('CMS, categories, projects, sources and export', () => {
     test('SOURCES: vault ready, metadata SSRF blocked, active probe create/delete', async ({
       page,
     }) => {
-      await page.getByRole('button', { name: /^FUENTES/ }).click();
+      await page.getByRole('tab', { name: /^FUENTES/ }).click();
 
       await expect(page.getByText(/AES-256-GCM LISTO/)).toBeVisible();
 
@@ -191,7 +191,7 @@ test.describe('CMS, categories, projects, sources and export', () => {
       // Guarantee the three audit actions exist even when this test runs alone.
       await saveCms(page);
 
-      await page.getByRole('button', { name: /^FUENTES/ }).click();
+      await page.getByRole('tab', { name: /^FUENTES/ }).click();
       await page.locator('#source-name').fill('Audit Probe');
       await page.locator('#source-kind').selectOption('active_probe');
       await page.getByRole('button', { name: /CREAR FUENTE/ }).click();
@@ -200,7 +200,7 @@ test.describe('CMS, categories, projects, sources and export', () => {
       await auditProbe.getByRole('button', { name: 'BORRAR', exact: true }).click();
       await expect(auditProbe).toHaveCount(0);
 
-      await page.getByRole('button', { name: /^ACCESO/ }).click();
+      await page.getByRole('tab', { name: /^ACCESO/ }).click();
 
       await expect(page.getByText(/AUTH ACTIVA/)).toBeVisible();
 

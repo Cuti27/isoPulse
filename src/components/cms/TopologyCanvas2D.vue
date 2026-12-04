@@ -683,7 +683,11 @@ function setPortainerSource(node: TopologyNode, event: Event): void {
     }
   } else {
     const telemetry = ensureNodeTelemetry(node);
-    telemetry.portainer = { ...telemetry.portainer, sourceId };
+    telemetry.portainer = {
+      ...telemetry.portainer,
+      sourceId,
+      serviceName: telemetry.portainer?.serviceName ?? '',
+    };
   }
   emit('change');
 }
@@ -3379,126 +3383,7 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.cms-label {
-  display: block;
-  margin-bottom: 4px;
-  font-family: 'IBM Plex Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
-  font-size: 10px;
-  line-height: 1.4;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--text-secondary);
-}
-
-.cms-input {
-  display: block;
-  width: 100%;
-  border-radius: 2px;
-  border: 1px solid var(--border-subtle);
-  background-color: var(--bg-elevated);
-  padding: 4px 6px;
-  font-family: 'IBM Plex Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
-  font-size: 11px;
-  line-height: 1.4;
-  color: var(--text-primary);
-  outline: none;
-  transition: border-color 120ms ease-out;
-}
-
-.cms-input:hover,
-.cms-input:focus {
-  border-color: var(--border-strong);
-}
-
-.cms-input::placeholder {
-  color: var(--text-muted);
-}
-
-.cms-input option {
-  background-color: var(--bg-elevated);
-  color: var(--text-primary);
-}
-
-.cms-color-input {
-  width: 16px;
-  height: 16px;
-  flex-shrink: 0;
-  padding: 0;
-  border: 1px solid var(--border-subtle);
-  border-radius: 2px;
-  background-color: transparent;
-  cursor: pointer;
-  transition: border-color 120ms ease-out;
-}
-
-.cms-color-input:hover,
-.cms-color-input:focus {
-  border-color: var(--border-strong);
-}
-
-.cms-color-input::-webkit-color-swatch-wrapper {
-  padding: 1px;
-}
-
-.cms-color-input::-webkit-color-swatch {
-  border: none;
-  border-radius: 1px;
-}
-
-.cms-color-input::-moz-color-swatch {
-  border: none;
-  border-radius: 1px;
-}
-
-.cms-remove {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  flex-shrink: 0;
-  border-radius: 2px;
-  border: 1px solid var(--border-subtle);
-  background-color: transparent;
-  font-family: 'IBM Plex Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
-  font-size: 13px;
-  line-height: 1;
-  color: var(--text-muted);
-  cursor: pointer;
-  transition:
-    border-color 120ms ease-out,
-    color 120ms ease-out,
-    background-color 120ms ease-out;
-}
-
-.cms-remove:hover {
-  border-color: var(--status-down);
-  background-color: color-mix(in srgb, var(--status-down) 10%, transparent);
-  color: var(--status-down);
-}
-
-.cms-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 26px;
-  border-radius: 2px;
-  border: 1px solid var(--border-subtle);
-  background-color: transparent;
-  padding: 0 8px;
-  font-family: 'IBM Plex Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  text-decoration: none;
-  color: var(--text-secondary);
-  cursor: pointer;
-  transition:
-    border-color 120ms ease-out,
-    color 120ms ease-out,
-    background-color 120ms ease-out;
-}
-
+/* Kept local: TopologyCanvas2D styles hover on disabled buttons too. */
 .cms-btn:hover {
   border-color: var(--border-strong);
   color: var(--text-primary);
@@ -3508,70 +3393,6 @@ onBeforeUnmount(() => {
   border-color: var(--accent-signal);
   background-color: color-mix(in srgb, var(--accent-signal) 10%, transparent);
   color: var(--text-primary);
-}
-
-.cms-btn.is-danger {
-  border-color: var(--status-down);
-  color: var(--status-down);
-}
-
-.cms-btn.is-danger:hover {
-  border-color: var(--status-down);
-  background-color: color-mix(in srgb, var(--status-down) 10%, transparent);
-  color: var(--status-down);
-}
-
-.cms-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  border-radius: 2px;
-  border: 1px solid var(--border-subtle);
-  background-color: transparent;
-  padding: 2px 6px;
-  font-family: 'IBM Plex Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
-  font-size: 10px;
-  line-height: 1.4;
-  color: var(--text-secondary);
-  cursor: pointer;
-  transition:
-    border-color 120ms ease-out,
-    color 120ms ease-out,
-    background-color 120ms ease-out;
-}
-
-.cms-chip:hover {
-  border-color: var(--border-strong);
-  color: var(--text-primary);
-}
-
-.cms-chip.is-active {
-  border-color: var(--border-strong);
-  background-color: var(--bg-elevated);
-  color: var(--text-primary);
-}
-
-.cms-tag {
-  display: inline-flex;
-  align-items: center;
-  height: 16px;
-  border-radius: 2px;
-  border: 1px solid var(--border-subtle);
-  padding: 0 4px;
-  font-family: 'IBM Plex Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
-  font-size: 9px;
-  line-height: 1;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  white-space: nowrap;
-}
-
-.cms-checkbox {
-  width: 12px;
-  height: 12px;
-  flex-shrink: 0;
-  accent-color: var(--brand-primary);
-  cursor: pointer;
 }
 
 .cms-checkbox:disabled {
@@ -3585,14 +3406,6 @@ onBeforeUnmount(() => {
   line-height: 1.4;
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  color: var(--text-muted);
-}
-
-.cms-hint {
-  font-family: 'IBM Plex Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
-  font-size: 9px;
-  line-height: 1.5;
-  letter-spacing: 0.02em;
   color: var(--text-muted);
 }
 </style>

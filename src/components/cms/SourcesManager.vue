@@ -1238,86 +1238,9 @@ onMounted(() => {
 </template>
 
 <style scoped>
-.source-label {
-  display: block;
-  margin-bottom: 4px;
-  font-family: 'IBM Plex Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
-  font-size: 10px;
-  line-height: 1.4;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--text-secondary);
-}
-
-.source-input {
-  display: block;
-  width: 100%;
-  border-radius: 2px;
-  border: 1px solid var(--border-subtle);
-  background-color: var(--bg-elevated);
-  padding: 4px 6px;
-  font-family: 'IBM Plex Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
-  font-size: 11px;
-  line-height: 1.4;
-  color: var(--text-primary);
-  outline: none;
-  transition: border-color 120ms ease-out;
-}
-
-.source-input:hover,
-.source-input:focus {
-  border-color: var(--border-strong);
-}
-
-.source-input::placeholder {
-  color: var(--text-muted);
-}
-
-.source-input option {
-  background-color: var(--bg-elevated);
-  color: var(--text-primary);
-}
-
-.source-checkbox {
-  width: 12px;
-  height: 12px;
-  flex-shrink: 0;
-  accent-color: var(--brand-primary);
-  cursor: pointer;
-}
-
 .source-btn {
-  display: inline-flex;
-  align-items: center;
   justify-content: center;
-  gap: 6px;
-  height: 26px;
-  border-radius: 2px;
-  border: 1px solid var(--border-subtle);
-  background-color: transparent;
-  padding: 0 8px;
-  font-family: 'IBM Plex Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--text-secondary);
-  cursor: pointer;
   white-space: nowrap;
-  transition:
-    border-color 120ms ease-out,
-    color 120ms ease-out,
-    background-color 120ms ease-out;
-}
-
-.source-btn:hover:enabled {
-  border-color: var(--border-strong);
-  color: var(--text-primary);
-}
-
-.source-btn:disabled {
-  cursor: not-allowed;
-  color: var(--text-muted);
-  opacity: 0.6;
 }
 
 .source-btn.is-test {
@@ -1331,18 +1254,6 @@ onMounted(() => {
 }
 
 .source-tag {
-  display: inline-flex;
-  align-items: center;
-  height: 16px;
-  border-radius: 2px;
-  border: 1px solid var(--border-subtle);
-  padding: 0 4px;
-  font-family: 'IBM Plex Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
-  font-size: 9px;
-  line-height: 1;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  white-space: nowrap;
   color: var(--text-secondary);
 }
 
@@ -1361,13 +1272,5 @@ onMounted(() => {
 .source-link:disabled {
   cursor: not-allowed;
   opacity: 0.4;
-}
-
-.source-hint {
-  font-family: 'IBM Plex Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
-  font-size: 9px;
-  line-height: 1.5;
-  letter-spacing: 0.02em;
-  color: var(--text-muted);
 }
 </style>
